@@ -24,7 +24,17 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Smoke test
+        env:
+          SMOKE_SHOTS: smoke-shots
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           npm run smoke
+      # A screenshot of each tier the smoke test played, to look at a change without playing it.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-shots
+          path: smoke-shots
+          if-no-files-found: ignore
+          retention-days: 14
