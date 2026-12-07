@@ -45,15 +45,7 @@ The web version struggles on mid-range and low-end phones, and an Android build 
 
 ## Ideas for more game
 
-Bigger than the fixes above, and none of them designed yet. Past the opening, tiers 7 to 27.8 change what you see and what it's called, but the loop is the same one twenty times over, so the first of these matters most. Each comes with how it would show itself without adding words during play (see [Keeping it immersive](gameplay.md#keeping-it-immersive)).
-
-- **A mechanic for each scale**, so each band of `BANDS` plays differently: a cluster's hot gas that feeds you slowly but drags on you; a supercluster's threads as fast lanes, with more thrust along them; voids where Hawking radiation costs more; cores that orbit each other in pairs. Each would live in the cell's plan (`cellAt()` in `cosmos.js`), and anything that changes during play in its delta. Show each one in the world, with a glow for the gas, brighter threads, and a darker, quieter void, and explain it at most once, in the place name's subtitle the first time you meet it.
-- **Slingshots.** Gravity is already simulated for every roamer (`move()`). Grazing a heavier hole's red ring without crossing it could give a kick of speed, or pay back some of the boost's cost, so the ring is something to play with as well as avoid. Its feedback is a flare along the ring and a whoosh, not a number.
-- **Rivals with characters.** All of them run the same four modes (`think()`). The seven named ones could each bend it: one that waits in ambush beside a core, one that barely moves but pulls much harder, Sköll and Hati hunting as a pair. Check the hunt inequality in [tuning.md](tuning.md#rivals) for any that changes pace or range. Their characters show in how they move and sound; their names only on the map and the look key.
-- **Feeding streaks.** Holding the feeding meter full for a while could widen your reach or strengthen your jets for as long as it lasts, and jets could push lighter rivals about. `appetite` is already there for every roamer. Show a streak through a brighter disk, longer jets and an extra layer in the music, with no meter or counter of its own.
-- **Records and goals.** Your best time and peak mass, and the time you reached each scale, kept in localStorage and shown on the end card beside this run's. A few goals to go with them: swallow all seven of the opening's rivals, take Sagittarius A\*, win without boosting. They stay on the end card and in the menu; a goal met during play earns at most the same brief note a checkpoint does.
-- **Seeded runs.** `UNIVERSE_SEED` already shapes everything, and `fits()` already turns away a checkpoint from another seed. A seed in the address, or one for each day, would give a new universe to race through. The opening is built in a worker from the seed, so it would need passing in.
-- **A logbook.** A tab in the settings menu listing what you've swallowed and where you've been (`visited`), with a line about the real object behind each name in `names.js`.
+The larger ideas (a mechanic for each scale, slingshots, rivals with characters, feeding streaks, records and goals, seeded runs and the logbook) have moved to [roadmap.md](roadmap.md), which orders them with the rest of the plan toward a store release.
 
 ## Performance
 

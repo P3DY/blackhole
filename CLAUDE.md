@@ -25,6 +25,7 @@ The `docs/` folder is detailed and accurate. Read the relevant page before you c
 - `docs/gameplay.md`: rules, the principles that keep the interface immersive (read "Keeping it immersive" before adding anything to the screen), mass/shadow/reach scaling, the galaxy tier table, the scales past the opening and their real names, and the rival AI state machine (feed / travel / hunt / flee).
 - `docs/tuning.md`: how the constants in `src/config.js` depend on each other, and the capacity limits.
 - `docs/improvements.md`: known bugs and suggested improvements that aren't done yet, and how performance was measured on a throttled CPU. Take an item out when you fix it.
+- `docs/roadmap.md`: the plan from prototype to a PC and phone store release, in phases: a deeper loop (physics as mechanics, companions), the ending and cycles, facts and the codex, megastructures, and the store builds. Move an item into `gameplay.md` once it's built.
 
 These docs quote numbers derived from `config.js` (tier tables, rival masses, star counts, inequalities). If you change a constant, update the docs that quote it.
 
