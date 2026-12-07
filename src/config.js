@@ -263,3 +263,14 @@ export const KEYS = {
 // Seconds R has to be held to retry while you're still alive, so a stray press mid-game doesn't throw it away.
 // Once you've been swallowed, a tap does it.
 export const RETRY_HOLD = 0.8;
+
+// --- Builds ------------------------------------------------------------------------
+//
+// A playtest build is one made for trying a change out: the dev server, or a pull request's preview (built with
+// VITE_PLAYTEST=1, see .github/workflows/deploy.yml). It takes `?tier=N` and exposes `window.blackHole`.
+export const PLAYTEST = import.meta.env.DEV || import.meta.env.VITE_PLAYTEST === '1';
+
+// What the saves and settings are stored under, in IndexedDB and localStorage. A pull request's preview gets its
+// own (VITE_STORAGE), since the previews share the published game's origin, so trying one out never touches the
+// published game's checkpoint or settings.
+export const STORAGE = import.meta.env.VITE_STORAGE || 'black-hole';

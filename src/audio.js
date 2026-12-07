@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AUDIO, DRAG, REACH, THRUST } from './config.js';
+import { AUDIO, DRAG, REACH, STORAGE, THRUST } from './config.js';
 import { readChoice, readFlag, writeChoice, writeFlag } from './settings.js';
 import { mulberry32 } from './utils.js';
 
@@ -37,14 +37,14 @@ const FEEDS = [
   ['whoosh', 'Whoosh', 'Low noise circling you at the speed of the disk'],
   ['gulps', 'Gulps', 'Soft low swallows, quicker the harder you feed'],
 ];
-const FEED_STORAGE = 'black-hole:feeding';
+const FEED_STORAGE = `${STORAGE}:feeding`;
 const PREVIEW = 2.5; // seconds you hear a feeding sound when you pick it, as if feeding hard
 
 // Each switch in the settings menu, remembered in localStorage. `sound` is the master mute (M).
 const SWITCHES = [
-  { key: 'sound', label: 'Sound', storage: 'black-hole:muted' },
-  { key: 'music', label: 'Music', storage: 'black-hole:music-muted' },
-  { key: 'effects', label: 'Effects', storage: 'black-hole:effects-muted' },
+  { key: 'sound', label: 'Sound', storage: `${STORAGE}:muted` },
+  { key: 'music', label: 'Music', storage: `${STORAGE}:music-muted` },
+  { key: 'effects', label: 'Effects', storage: `${STORAGE}:effects-muted` },
 ];
 // Activation-triggering events (pointerdown only counts for a mouse, hence pointerup and touchend).
 const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown'];

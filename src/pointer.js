@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DOUBLE_TAP, LABELS, POINTER, STICK, TILT, TOUCH_MODE } from './config.js';
+import { DOUBLE_TAP, LABELS, POINTER, STICK, STORAGE, TILT, TOUCH_MODE } from './config.js';
 import { readChoice, readFlag, writeChoice, writeFlag } from './settings.js';
 
 const { clamp, degToRad, radToDeg } = THREE.MathUtils;
@@ -10,8 +10,8 @@ const MODES = [
   ['follow', 'Follow finger', 'Head for your finger; double-tap and hold to boost'],
   ['tilt', 'Tilt', 'Tilt the phone; hold a finger down to boost. Pick it again to re-centre'],
 ];
-const MODE_STORAGE = 'black-hole:touch';
-const STICK_STORAGE = 'black-hole:stick-hidden';
+const MODE_STORAGE = `${STORAGE}:touch`;
+const STICK_STORAGE = `${STORAGE}:stick-hidden`;
 const ASK_EVENTS = ['pointerup', 'touchend']; // iOS only asks for the motion sensors during one of these
 const NO_SENSOR = 2000; // ms to wait for a first tilt reading before giving up on it
 

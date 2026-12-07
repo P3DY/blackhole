@@ -5,10 +5,12 @@
 // Every call settles, and none throws: without IndexedDB (some private windows, or blocked site data) the game
 // simply doesn't remember anything across reloads.
 
+import { STORAGE } from './config.js';
+
 // Bump this when a checkpoint's shape changes, so older saves are ignored rather than half restored.
 export const SAVE_VERSION = 1;
 
-const DB_NAME = 'black-hole';
+const DB_NAME = STORAGE;
 const STORE = 'saves';
 const KEY = 'checkpoint';
 

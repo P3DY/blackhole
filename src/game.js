@@ -31,6 +31,7 @@ import {
   MAX_HOLES,
   MAX_LENSES,
   MAX_WARPS,
+  PLAYTEST,
   PULL,
   REACH,
   RINGS,
@@ -470,7 +471,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     hud.clearPlaces();
 
     // Start looking along the galaxy's spiral, so "forward" sweeps through stars rather than into the core.
-    const home = (import.meta.env.DEV && startAtTier()) || plan.galaxies[0];
+    const home = (PLAYTEST && startAtTier()) || plan.galaxies[0];
     const behind = new THREE.Vector3(player.position.z - home.z, 0, home.x - player.position.x).normalize();
     const distance = CAMERA_DISTANCE * REACH * player.shadow;
     offset
@@ -481,7 +482,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     resume(offset, REACH * player.shadow);
   }
 
-  // For development: `?tier=N` in the address starts you weighing what tier N expects, just inside one of ring N's
+  // For development and previews: `?tier=N` in the address starts you weighing what tier N expects, just inside one of ring N's
   // cells (see cosmos.js), so the universe far from the start can be tried out. Returns that cell, or null.
   const askedTier = () => Number(new URLSearchParams(window.location.search).get('tier'));
   function startAtTier() {
@@ -1058,10 +1059,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   reset();
 
   // Carries on from the checkpoint a previous visit left, once it's loaded, unless you've already swallowed
-  // something or started over since this one began (or, in development, asked for a tier). One that doesn't fit this version of
+  // something or started over since this one began (or, in a playtest build, asked for a tier). One that doesn't fit this version of
   // the game is thrown away. Resolves once that's settled, with whether it was restored.
   let disposed = false;
-  const resumed = (import.meta.env.DEV && askedTier() > 0 ? Promise.resolve(null) : saves.load()).then((saved) => {
+  const resumed = (PLAYTEST && askedTier() > 0 ? Promise.resolve(null) : saves.load()).then((saved) => {
     if (!saved || disposed || !resumable || pending) return false;
     if (!fits(saved, { seed: UNIVERSE_SEED, counts: openingFields.map((field) => field.count) })) {
       saves.clear();
@@ -1080,10 +1081,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     return true;
   });
 
-  // For the smoke test, in development: save a checkpoint now, and compare what a reload brings back. `describe()`
+  // For the smoke test, in development (and in previews): save a checkpoint now, and compare what a reload brings back. `describe()`
   // sums a checkpoint up in JSON, and `resumed` resolves with that of the game straight after it picked up the
   // last visit's checkpoint (before a frame has passed), or null if it didn't.
-  const debug = import.meta.env.DEV && {
+  const debug = PLAYTEST && {
     save: () => saveCheckpoint({ name: 'a test', article: false, kind: 'core' }).then(() => describe(checkpoint)),
     resumed: resumed.then((done) => (done ? describe(snapshot()) : null)),
   };
