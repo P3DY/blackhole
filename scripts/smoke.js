@@ -5,14 +5,21 @@
 //   npm run smoke              every tier in TIERS, 10 s each
 //   npm run smoke -- 0 12      just these tiers
 //
+// With SMOKE_SHOTS set to a folder, it also saves a screenshot of each tier there, after the drive (CI keeps them
+// with each run, so a change can be looked at without playing it).
+//
 // Needs Playwright and its Chromium (`npx playwright install chromium`), which aren't dependencies of the game.
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { createServer } from 'vite';
 
 const TIERS = process.argv.slice(2).map(Number);
 if (TIERS.length === 0) TIERS.push(0, 4, 10, 20);
 const SECONDS = 10;
 const MIN_LIT = 0.5; // percent of pixels the star fields light on their own
+const SHOTS = process.env.SMOKE_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 let chromium;
 try {
@@ -30,7 +37,8 @@ if (!chromium) {
   process.exit(2);
 }
 
-const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
+// On 127.0.0.1 rather than "localhost", which can resolve to ::1 for the server and 127.0.0.1 for the browser.
+const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -89,6 +97,8 @@ try {
       await page.keyboard.up(key);
       await page.keyboard.up('Shift');
     }
+
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `tier-${tier}.png`) });
 
     // Pause and carry on, then hold R long enough to retry.
     const frames = () => page.evaluate(() => window.blackHole.renderer.info.render.frame);

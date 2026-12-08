@@ -15,7 +15,7 @@ npm run build     # static build into dist/ (base: './', so paths are relative)
 npm run preview   # serve dist/ (dist/index.html can't be opened over file://)
 ```
 
-`npm run lint` (ESLint), `npm test` (Vitest, in `test/`) and `npm run smoke` (plays the game headless at a few tiers with Playwright's Chromium, failing on any page error) check what they can, and `.github/workflows/check.yml` runs them on pull requests. There's no formatter. The tests cover the pure modules only, so to check a change to how the game plays, run the dev server and play it. In development, `?tier=N` in the address starts you at tier N, beside a cell of ring N, so you can try any scale without playing up to it. `window.blackHole` holds the renderer, camera and scene for the console, and `debug`, which the smoke test uses to check a checkpoint survives a reload.
+`npm run lint` (ESLint), `npm test` (Vitest, in `test/`) and `npm run smoke` (plays the game headless at a few tiers with Playwright's Chromium, failing on any page error) check what they can, and `.github/workflows/check.yml` runs them on pull requests (and keeps a screenshot of each tier the smoke test played). Once it passes, `deploy.yml` publishes `main` to GitHub Pages with a playable preview of each open pull request at `/pr-N/`, which keeps its own saves and settings (`STORAGE`). There's no formatter. The tests cover the pure modules only, so to check a change to how the game plays, run the dev server and play it. In development and in pull request previews (playtest builds, `PLAYTEST` in `config.js`), `?tier=N` in the address starts you at tier N, beside a cell of ring N, so you can try any scale without playing up to it. `window.blackHole` holds the renderer, camera and scene for the console, and `debug`, which the smoke test uses to check a checkpoint survives a reload.
 
 ## Docs to read first
 
@@ -25,6 +25,7 @@ The `docs/` folder is detailed and accurate. Read the relevant page before you c
 - `docs/gameplay.md`: rules, the principles that keep the interface immersive (read "Keeping it immersive" before adding anything to the screen), mass/shadow/reach scaling, the galaxy tier table, the scales past the opening and their real names, and the rival AI state machine (feed / travel / hunt / flee).
 - `docs/tuning.md`: how the constants in `src/config.js` depend on each other, and the capacity limits.
 - `docs/improvements.md`: known bugs and suggested improvements that aren't done yet, and how performance was measured on a throttled CPU. Take an item out when you fix it.
+- `docs/milestones.md`: the roadmap cut into milestones, each with what "done" means and what to play. The `/milestone` skill (`.claude/skills/milestone/`) builds the next one and opens a single pull request for it, with one open at a time.
 - `docs/roadmap.md`: the plan from prototype to a PC and phone store release, in phases: a deeper loop (physics as mechanics, companions), the ending and cycles, facts and the codex, megastructures, and the store builds. Move an item into `gameplay.md` once it's built.
 
 These docs quote numbers derived from `config.js` (tier tables, rival masses, star counts, inequalities). If you change a constant, update the docs that quote it.

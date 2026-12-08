@@ -1,16 +1,28 @@
-# Builds the game and publishes dist/ to GitHub Pages on every push to main.
+# Publishes the game to GitHub Pages, with a playable preview of every open pull request beside it:
+#
+#   https://p3dy.github.io/blackhole/          main
+#   https://p3dy.github.io/blackhole/pr-N/     pull request N, a playtest build (?tier=N, window.blackHole)
+#                                               with its own saves and settings (VITE_STORAGE)
+#
+# It runs once the Check workflow has passed, on main or on a pull request, and rebuilds the whole site each time,
+# since Pages publishes one site as a whole. A pull request's preview goes once it's closed, at the next deploy.
+# Only pull requests from branches in this repository get a preview: building one runs its code with this job's
+# permissions, which a fork mustn't have.
+#
 # One-time setup: Settings → Pages → Source → "GitHub Actions".
 name: Deploy to GitHub Pages
 
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  pull-requests: read
 
 concurrency:
   group: pages
@@ -18,15 +30,38 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Build a preview of each open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          numbers=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 20 \
+            --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number')
+          for n in $numbers; do
+            echo "::group::Pull request #$n"
+            if git fetch --depth 1 origin "pull/$n/head:pr-$n" \
+              && git worktree add "../pr-$n" "pr-$n" \
+              && (cd "../pr-$n" && npm ci \
+                && VITE_PLAYTEST=1 VITE_STORAGE="black-hole-pr-$n" \
+                  npx vite build --outDir "$GITHUB_WORKSPACE/dist/pr-$n" --emptyOutDir); then
+              echo "Built the preview of #$n"
+            else
+              echo "::warning::Couldn't build a preview of pull request #$n"
+              rm -rf "dist/pr-$n"
+            fi
+            echo "::endgroup::"
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

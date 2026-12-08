@@ -110,6 +110,7 @@ docs/
   tuning.md         what the constants in config.js do and how they interact
   improvements.md   known bugs and suggested improvements not made yet, and how performance was measured
   roadmap.md        the plan toward a PC and phone store release, in phases
+  milestones.md     the roadmap cut into milestones to build and review one at a time (/milestone)
 ```
 
 ## Checking a change
@@ -120,9 +121,11 @@ npm test          # Vitest
 npm run smoke     # plays the game headless; needs Playwright and its Chromium
 ```
 
-The Check workflow runs all three, and the build, on every pull request.
+The Check workflow runs all three, and the build, on every pull request, and keeps a screenshot of each tier the smoke test played.
 
 ## Deploying
+
+Once the Check workflow passes on `main`, the Deploy workflow publishes it to GitHub Pages, together with a playable preview of each open pull request at `pr-N/`. A preview is a playtest build: `?tier=N` works there, and it keeps its own saves and settings, apart from the published game's.
 
 `npm run build` writes a static site to `dist/`. Because `base` is `'./'`, every asset path is relative, so you can upload the folder anywhere: GitHub Pages, Netlify, an itch.io HTML5 upload (zip the contents of `dist/`), or any static host. Don't open `dist/index.html` straight from disk, because browsers block ES modules on `file://`. Use `npm run preview` or a static server instead.
 

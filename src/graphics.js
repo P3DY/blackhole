@@ -1,3 +1,4 @@
+import { STORAGE } from './config.js';
 import { createPacer } from './pacer.js';
 import { readChoice, readFlag, writeChoice, writeFlag } from './settings.js';
 
@@ -9,9 +10,9 @@ const RESOLUTIONS = [
   ['balanced', 'Balanced', 'Up to one and a half: much lighter on the graphics chip', 1.5],
   ['fast', 'Fast', 'One pixel per point: the lightest, a little soft on high-density screens', 1],
 ];
-const RESOLUTION_STORAGE = 'black-hole:resolution';
-const BLOOM_STORAGE = 'black-hole:no-bloom';
-const ADAPT_STORAGE = 'black-hole:no-adapt';
+const RESOLUTION_STORAGE = `${STORAGE}:resolution`;
+const BLOOM_STORAGE = `${STORAGE}:no-bloom`;
+const ADAPT_STORAGE = `${STORAGE}:no-adapt`;
 // The pixel ratio never drops below this, however slow it gets.
 const LEAST_RATIO = 0.6;
 

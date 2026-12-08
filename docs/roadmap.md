@@ -2,6 +2,8 @@
 
 This page plans the way from the prototype to a release on PC and phone stores: what to add, in what order, and what each addition touches in the code. [improvements.md](improvements.md) keeps the bugs and smaller fixes; this page is the larger direction. Nothing here is designed in detail yet. Each item says what it is, what it rests on in real astronomy, how it shows itself in the world, and where it would live, so the design can start from there.
 
+[milestones.md](milestones.md) cuts it into pieces to build and review one at a time.
+
 Every item has to pass [Keeping it immersive](gameplay.md#keeping-it-immersive): say it in the world first, only when it matters, on request, fading with familiarity, and bookkeeping kept off the play screen.
 
 ## Where the game stands

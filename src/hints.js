@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOOST, LESSONS, REACH, RINGS, SLOW_MOTION, THRUST } from './config.js';
+import { BOOST, LESSONS, REACH, RINGS, SLOW_MOTION, STORAGE, THRUST } from './config.js';
 import { dangerRadius, planarDistance } from './holes.js';
 import { readChoice, readFlag, reducedMotion, writeChoice, writeFlag } from './settings.js';
 import './hints.css';
@@ -10,8 +10,8 @@ const { clamp, smoothstep } = THREE.MathUtils;
 const ORDER = ['drift', 'boost', 'look'];
 
 // Progress is remembered across reloads, as checkpoints are: how many lessons are done, and each moment seen.
-const LESSON_STORAGE = 'black-hole:lessons';
-const momentStorage = (kind) => `black-hole:seen-${kind}`;
+const LESSON_STORAGE = `${STORAGE}:lessons`;
+const momentStorage = (kind) => `${STORAGE}:seen-${kind}`;
 
 // What time slows down for, the first time each happens: nearing a black hole heavier than you, or a lighter one.
 const MOMENTS = {

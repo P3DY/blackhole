@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { PLAYTEST } from './config.js';
 import { createGame } from './game.js';
 import { loadOpening } from './opening.js';
 import './style.css';
@@ -45,8 +46,8 @@ loadOpening().then((opening) => {
   const game = createGame({ renderer, camera, controls, opening });
 
   // For poking at from the console while developing (renderer.info, the scene's fields, the camera), and for the
-  // smoke test (`debug`, see game.js).
-  if (import.meta.env.DEV) window.blackHole = { renderer, camera, scene: game.scene, debug: game.debug };
+  // smoke test (`debug`, see game.js). Also in a pull request's preview (see PLAYTEST in config.js).
+  if (PLAYTEST) window.blackHole = { renderer, camera, scene: game.scene, debug: game.debug };
 
   let elapsed = 0;
   let lastTime = performance.now();
