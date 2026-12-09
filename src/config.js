@@ -137,6 +137,13 @@ export const COMPASS = { left: 0.25, fit: [0.2, 6], stick: 1.5, every: 0.5, hung
 // held on the mass readout for `press` seconds), and on their own for `flash` seconds the first time each thing
 // they name comes up.
 export const LABELS = { press: 0.3, flash: 2 };
+// Holding the look key for `hold` real seconds more opens the map: the camera rises to `elevation` radians over the
+// plane and pulls out to `distance` of your reach radii, easing there at `rate` per second, while game time slows to
+// `slow` over `ease` real seconds. From there a wide screen shows out to just short of the 100 reach radii the cells
+// around you are built to. Names show over up to `names` galaxies, structures and rivals at least `least` pixels
+// across on screen (a place's radius), and places with under COMPASS.left of their stars left are dimmed. Letting go
+// glides the camera back to CAMERA_ELEVATION and CAMERA_DISTANCE, which is also how you reset it after zooming out.
+export const MAP = { hold: 0.4, elevation: 1.3, distance: 90, rate: 4, slow: 0.1, ease: 0.4, names: 24, least: 6 };
 
 // --- Universe ---------------------------------------------------------------------
 

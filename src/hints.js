@@ -116,7 +116,8 @@ export function createHints({ controls }) {
   const view = new THREE.Vector3();
   const point = new THREE.Vector3();
 
-  // Radians the camera has turned since last frame. Only you turn it: the game moves it but keeps its angles.
+  // Radians the camera has turned since last frame. Only you turn it, but for the map: the game's follow moves it but
+  // keeps its angles.
   function turned() {
     const a = controls.getAzimuthalAngle();
     const p = controls.getPolarAngle();
@@ -251,12 +252,14 @@ export function createHints({ controls }) {
     },
 
     // Every frame, after the camera has moved, with the frame's real (unscaled) delta. `holes[i].edible` must be
-    // up to date, and `touch` is the touch mode in use. Returns the time scale for the next frame.
-    update(delta, { camera, player, holes, touch }) {
+    // up to date, `touch` is the touch mode in use, and `guided` whether the game turned the camera this frame (the
+    // map), which doesn't count as you looking around. Returns the time scale for the next frame.
+    update(delta, { camera, player, holes, touch, guided = false }) {
       if (root.dataset.touch !== touch) root.dataset.touch = touch;
       clock += delta;
       const alive = player.state === 'alive';
-      used.look += turned();
+      const turn = turned();
+      if (!guided) used.look += turn;
       if (alive) practise(delta, player);
       if (alive && !moment) watch(player, holes, camera);
       teach(delta, alive && !moment);
