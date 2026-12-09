@@ -165,6 +165,16 @@ Bloom is set where `UnrealBloomPass` is created in `game.js`: strength 0.75, rad
 - A limiter sits after the master gain, so pushing levels up squashes the loudest moments (being swallowed, a big meal) rather than clipping them.
 - The score itself (chords, loop length, melody density), the feeding sounds' levels and how each layer follows the game are set in `audio.js`, next to the code that uses them.
 
+### Haptics
+
+| Constant | Default | Effect |
+|----------|--------:|--------|
+| `HAPTICS.swallow` | 70, 50, 40 ms | A swallow's buzz, on-off-on. The buzzes scale from 0.4 to 1 by the meal's size, as the devour sound does, so a small rival gives 28 and 16 ms. |
+| `HAPTICS.tick` | 12 ms | A side change: one tick for prey, two 70 ms apart for a threat. |
+| `HAPTICS.pulse` | least 0.05 · length 10–40 ms · every 1.2–0.35 s | The danger pulse, from the faintest threat to the worst. The threat is the growl's and the vignette's own (`smoothstep(danger, 0.2, 1)`), so all three start together. |
+
+- **Keep buzzes short and sparse.** A pulse should stay under a quarter of its beat (tested), or it reads as one long buzz rather than a heartbeat, and a phone's motor is slow to start and stop, so anything under about 10 ms may not be felt at all.
+
 ## Hints
 
 | Constant | Default | Effect |

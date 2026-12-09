@@ -19,6 +19,8 @@ main.js ──► opening.js ──► builder.js   loadOpening: the opening's f
                       ├─► settings.js ──► settings.css   createSettings (the tabbed gear menu), localStorage helpers
                       ├─► graphics.js ──► pacer.js   createGraphics (the Video tab: presets, frame cap, pixel ratio, bloom, full screen)
                       ├─► pointer.js       createPointer (mouse and touch steering, in three touch modes)
+                      ├─► haptics.js       createHaptics (phone vibration), pulseOf
+                      ├─► wake.js          createWakeLock (the screen kept awake while you play)
                       ├─► audio.js         createAudio (synthesised music, ambience, effects)
                       ├─► hud.js ──► hud.css
                       ├─► hints.js ──► hints.css   createHints (control lessons, slowed moments)
@@ -89,7 +91,7 @@ Past the opening, the universe is made on demand by three modules. `cosmos.js` s
 
 ## The frame
 
-`update(elapsed, realDelta)` first follows the renderer's size and pixel ratio (`fitToRenderer()`: the composer, every `uSize` and the rings' `uWidth`), and counts a held R toward a retry. Then it scales the host's delta: `frameDelta` is 0 while paused (P, Esc or the settings menu open) and `realDelta` otherwise, and `delta = frameDelta · timeScale`. The time scale is 1 except while a hint slows the game down (see [Hints](#hints-hintsjs)). Steps 1–12 run on that scaled game time; the hints get `frameDelta` (so they wait while paused) and the audio the real delta, with a time scale of 0 while paused, which muffles it. Then it runs these steps in order:
+`update(elapsed, realDelta)` first follows the renderer's size and pixel ratio (`fitToRenderer()`: the composer, every `uSize` and the rings' `uWidth`), and counts a held R toward a retry. Then it scales the host's delta: `frameDelta` is 0 while paused (P, Esc, the page hidden, or the settings menu open) and `realDelta` otherwise, and `delta = frameDelta · timeScale`. The time scale is 1 except while a hint slows the game down (see [Hints](#hints-hintsjs)). Steps 1–12 run on that scaled game time; the hints get `frameDelta` (so they wait while paused) and the audio the real delta, with a time scale of 0 while paused, which muffles it. Then it runs these steps in order:
 
 1. **Sizes.** Each shadow eases toward `shadowOf(mass)`. A falling hole's drawn size shrinks with the square root of how far it has fallen.
 2. **Steer.** Turns input into thrust for the player. Held keys win, and they push relative to the camera's flattened forward direction. Otherwise `pointer.steer()` supplies a push of length 0–1. With a mouse, it aims at the point on the galactic plane under the cursor, which it finds by raycasting. With touch, it depends on the touch mode: the joystick's offset or the phone's tilt is mapped onto the same camera axes as the keys, or the black hole aims at the point under the finger, as it does for the cursor. See [Pointer input](#pointer-input-pointerjs).
@@ -103,14 +105,14 @@ Past the opening, the universe is made on demand by three modules. `cosmos.js` s
 10. **Sides, rings, win check and checkpoint.** Recomputes who outweighs you and the vignette strength, checks for victory (outweighing `UNIVERSE_MASS`), and saves a checkpoint if one is waiting and it's safe (see [Checkpoints](#checkpoints)). For each black hole it:
    - eases `hole.tint` toward its side's photon ring color (`TINTS`; all neutral once you're not alive), in real time
    - places its ring near you: solid red at its danger radius if it outweighs you, dashed blue at `RINGS.prey` shadow radii if not, never under `RINGS.minPixels` on screen (measured with last frame's camera)
-   - notices when it changes sides within ring range. Its `flash` goes to 1 and fades over `SIDE_CHANGE.flash` real seconds, brightening and swelling the ring, and `audio.sideChange()` plays once per frame at most. `hole.cuedAt` keeps it quiet for `SIDE_CHANGE.cooldown` seconds of game time.
+   - notices when it changes sides within ring range. Its `flash` goes to 1 and fades over `SIDE_CHANGE.flash` real seconds, brightening and swelling the ring, and `audio.sideChange()` and `haptics.sideChange()` play once per frame at most. `hole.cuedAt` keeps it quiet for `SIDE_CHANGE.cooldown` seconds of game time.
 
    While a hint is explaining a black hole (`hints.focus`, from last frame), its ring pulses, with a pale ring at your reach as well for a lighter one.
 11. **Camera.** Follows the player, or whatever swallowed it, and smoothly scales the orbit offset as you grow. This keeps the user's chosen orbit angle and zoom. `minDistance` and `maxDistance` are set each frame to 2.5×–40× your reach.
     - The clip planes grow with you: near is 0.25× your reach, and far is 600× it (at least 5000). They're only updated when either changes by more than 1%.
     - The backdrop starfield is moved to the camera so it reads as infinitely far away. It's scaled with your reach, its points with it, so it stays between the clip planes.
 12. **Uniforms.** Writes the warpers into `uWarps` and the on-screen black holes into the lens pass's `uLenses`, with their tints in `uTints`. If there are more than `MAX_LENSES`, it keeps the biggest on screen. `uTime` is `elapsed` minus the time slow motion has cost, so the stars twinkle on game time.
-13. **HUD, hints and audio.** Updates the mass readout, the feeding meter, the edge arrows and their labels, the compass and the vignette. The HUD is also told whether you're starving (`hunger`, the game seconds your appetite has stayed under `COMPASS.hungry`, has reached `COMPASS.starve`; it's counted in step 9 and starts again once your appetite tops `COMPASS.fed`) and whether the look key is held (Tab in `KEYS.look`, or `pointer.looking`). `lookHeld` counts how long the key has been held in real seconds, for the map that's planned to take over from a longer hold. `hints.update()` advances the lessons and any slowed moment and returns the time scale for the next frame. Then the audio layers get the danger, your feeding rate, speed and mass, the stars you absorbed this frame, and the time scale. See [Audio](#audio-audiojs).
+13. **HUD, hints, audio and the phone.** Updates the mass readout, the feeding meter, the edge arrows and their labels, the compass and the vignette. The HUD is also told whether you're starving (`hunger`, the game seconds your appetite has stayed under `COMPASS.hungry`, has reached `COMPASS.starve`; it's counted in step 9 and starts again once your appetite tops `COMPASS.fed`) and whether the look key is held (Tab in `KEYS.look`, or `pointer.looking`). `lookHeld` counts how long the key has been held in real seconds, for the map that's planned to take over from a longer hold. `hints.update()` advances the lessons and any slowed moment and returns the time scale for the next frame. Then the audio layers get the danger, your feeding rate, speed and mass, the stars you absorbed this frame, and the time scale. See [Audio](#audio-audiojs). Last, the haptics get `frameDelta` and the danger, for the pulse, and the wake lock is held while you're alive and not paused (see [On phones](#on-phones-hapticsjs-wakejs-the-manifest)).
 
 `render(delta)` then calls `composer.render()`.
 
@@ -228,6 +230,7 @@ In a playtest build, `?profile` in the address (`?profile&tier=10`, say) makes a
 | `hints` | the hints |
 | `video` | the Video tab (`graphics.update()`): the first launch's look at the frame rate, or the resolution scaler, which resizes everything when it changes the pixel ratio |
 | `audio` | the audio |
+| `phone` | the haptics' danger pulse and the wake lock |
 | `render` | `render()`: drawing, as far as the CPU sees it. The GPU's work mostly isn't in it |
 | `total` | the whole frame, `update()` and `render()` |
 
@@ -282,7 +285,7 @@ The game starts with no introduction. `createHints({ controls })` teaches it as 
 
 ## Pointer input (`pointer.js`)
 
-- `createPointer({ camera, controls, element, settings, lookElement })` listens for pointer events on the canvas and keeps its own input state, the same way the HUD keeps its DOM. It adds the Touch tab to the settings menu.
+- `createPointer({ camera, controls, element, settings, lookElement })` listens for pointer events on the canvas and keeps its own input state, the same way the HUD keeps its DOM. It adds the Touch tab to the settings menu, and hands its page out as `pointer.page`, where the haptics add their switch. It forgets every finger and button when the window blurs or the page is hidden, since one that was down then never lifts here.
 - **Mouse.** Thrust grows from 0 at `POINTER.dead` to full at `POINTER.full`. Both are measured as on-screen distance from the black hole, as shares of the screen height, so the feel doesn't change with zoom or tilt. A cursor above the horizon falls back to the ray's flattened direction.
   - While the left button is down, OrbitControls is orbiting the camera, so the last push is held rather than following a cursor that moves with the camera.
   - The right button boosts. Pan is disabled, so OrbitControls doesn't use that button.
@@ -371,6 +374,15 @@ Every sound is synthesised with the Web Audio API. There are no audio files, and
 - The tab you picked stays picked while the panel is closed, and the tabs stay at the top while a long page scrolls.
 - Each module keeps its own settings and remembers them with `readFlag` / `writeFlag` / `readChoice` / `writeChoice`, which treat unavailable `localStorage` (private browsing, `file://`) as nothing stored.
 - The panel closes on a click or tap outside it, or Escape. It scrolls when it's taller than the screen, as on a phone held sideways. Inputs blur after each change, so Space and the arrow keys go back to the game.
+- **The back button.** On a touch screen (`touchScreen()`, the same `(any-pointer: coarse)` as the Touch tab), back opens the panel, and closes it if it's open. Back only stays on the page if there's a history entry of the page's own to go back to, so the menu keeps up to `BACK_GUARDS` (2) of them, same URL, pushed with `history.pushState()`: one on each `pointerup` with a user activation while there are fewer. Chrome skips entries a page adds without one, and may skip all but one added during the same activation, hence one per tap. Each `popstate` uses one up and toggles the panel, so open and close both work between taps, and a third back in a row leaves. A wrapped Android build would use the platform's back-button event instead.
+
+## On phones (`haptics.js`, `wake.js`, the manifest)
+
+- **Pausing.** `game.js` pauses on `visibilitychange` to hidden, on every device, while you're alive; `blur` still pauses only where the main pointer isn't coarse. On a touch screen a touch on the canvas carries on (`onTouch`), and the pause line says so ("tap to carry on"; `setStatus(paused, hold, fingers)`). That touch also starts steering, as any touch does.
+- **Haptics.** `createHaptics({ settings, page })` adds a **Feel** group with a Vibration switch to the Touch tab (remembered as `haptics-off`), and calls `navigator.vibrate()`. `swallow(share)` plays `HAPTICS.swallow`, its buzzes scaled from 0.4 to 1 by the meal's size as the devour sound is; `sideChange(prey)` ticks once for prey and twice for a threat; `update(frameDelta, danger)` beats a pulse while `threatOf(danger)` (the growl's own curve) is over `HAPTICS.pulse.least`, its length and period from `pulseOf()`, and stops any buzz once the game is paused. A pulse or tick never cuts a buzz short. Nothing is asked of the browser unless it's a touch screen, the switch is on, reduced motion isn't, the page is showing and the page has had a user activation (Chrome warns in the console otherwise). Without `navigator.vibrate` (iOS) the switch is greyed out.
+- **Wake lock.** `createWakeLock()` takes the Screen Wake Lock while `hold(true)` and the page is showing, and lets it go on `hold(false)`. The browser drops it whenever the page is hidden (a `release` event), and the next frame that wants it takes it again. A refusal is retried after 10 s. `blackHole.debug.awake()` says whether it's held. Embedded and headless Chromium refuse it, so it's only seen working on a real phone.
+- **The manifest.** `public/manifest.webmanifest` (copied into the build as it is) names the game, opens it `fullscreen` with the loading screen's background, and lists PNG icons at 192 and 512 px, the 512 one also maskable, from `public/icons/`. `index.html` links it with an absolute path, which Vite rewrites to a relative one, so `start_url` and `scope` (both `.`) work under any base, a pull request's preview included. The icons are drawn by `node scripts/icons.js`, with no dependencies, and checked in. There's no service worker: Chrome installs without one now, and the game needs the network to load anyway.
+- `npm run smoke` ends with a phone pass on an emulated touch screen: the manifest and its icons load, hiding the page pauses and a tap carries on, and two `history.back()`s open and close the menu without leaving the page.
 
 ## Checkpoints
 
@@ -400,4 +412,4 @@ Each core or rival you swallow makes a checkpoint due (`pending` in `game.js`). 
 
 ## Lifecycle
 
-`dispose()` removes the window listeners (keyboard, blur), the Video tab's density and fullscreen listeners, the pointer, look and tilt listeners, the audio's unlock and visibility listeners and its idle build, the Start over button's timer, and the HUD, hints, joystick and settings menu elements. It stops the streamer's worker, closes the `AudioContext`, and disposes the post-processing passes, the composer, and every geometry, material and texture in the scene. It leaves the renderer, camera and controls alone, because the host owns them.
+`dispose()` removes the window listeners (keyboard, blur, visibility, the tap that carries on, the back button's), the Video tab's density and fullscreen listeners, the pointer, look and tilt listeners, the haptics' reduced-motion listener (stopping any buzz), the wake lock, the audio's unlock and visibility listeners and its idle build, the Start over button's timer, and the HUD, hints, joystick and settings menu elements. It stops the streamer's worker, closes the `AudioContext`, and disposes the post-processing passes, the composer, and every geometry, material and texture in the scene. It leaves the renderer, camera and controls alone, because the host owns them.
