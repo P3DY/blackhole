@@ -12,7 +12,6 @@ import {
   FULL_FEED,
   HAWKING,
   KEYS,
-  MAP,
   MAX_HOLES,
   MAX_WARPS,
   PLAYTEST,
@@ -337,9 +336,6 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // Seconds R has been held while you're alive, or -1 when it isn't. Retrying mid-game takes a hold (RETRY_HOLD),
   // so a stray press doesn't throw the run away. Once you've been swallowed, a press does it.
   let retryHeld = -1;
-  // Real seconds the look key (Tab, or a touch held on the mass readout) has been held, or 0 while it isn't. Held at
-  // all, it shows the HUD's labels and the compass; held past MAP.hold, the map (map.js).
-  let lookHeld = 0;
 
   function onKeyDown(event) {
     if (!HANDLED_KEYS.has(event.code)) return;
@@ -349,6 +345,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     event.preventDefault();
     pressed.add(event.code);
     if (event.repeat) return;
+    if (KEYS.look.includes(event.code)) map.press(true); // toward a double tap, the camera reset
     if (KEYS.retry.includes(event.code)) {
       if (player.state === 'alive') retryHeld = 0;
       else retry();
@@ -357,6 +354,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     if (KEYS.pause.includes(event.code)) paused = !paused;
   }
   const onKeyUp = (event) => {
+    if (KEYS.look.includes(event.code) && pressed.has(event.code)) map.press(false);
     pressed.delete(event.code);
     if (KEYS.retry.includes(event.code)) retryHeld = -1;
   };
@@ -410,7 +408,14 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     },
   });
 
-  const pointer = createPointer({ camera, controls, element: renderer.domElement, settings, lookElement: hud.lookElement });
+  const pointer = createPointer({
+    camera,
+    controls,
+    element: renderer.domElement,
+    settings,
+    lookElement: hud.lookElement,
+    onLookPress: (down) => player.state === 'alive' && map.press(down),
+  });
 
   // On phones: a buzz in your hand for what happens near you (in the Touch tab), and the screen kept awake while
   // you play, since steering by tilt never touches it.
@@ -1062,9 +1067,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       profiler?.mark('rings');
 
       // --- Camera: follow, and zoom out as you grow (keeping the user's orbit and zoom), unless the map has it ---
+      // The look key (Tab, or a touch held on the mass readout) shows the HUD's labels and the compass; held longer,
+      // the map; tapped twice, it resets the camera (map.js).
       const look = isDown(KEYS.look) || pointer.looking;
-      lookHeld = look ? lookHeld + realDelta : 0;
-      map.update(realDelta, lookHeld >= MAP.hold && playing);
+      map.update(realDelta, { look, alive: playing });
       const focus = player.state === 'gone' ? survivorOf(player) : player;
       const viewTarget = REACH * survivorOf(player).shadow;
       const nextScale = damp(cameraScale, viewTarget, 2, delta);

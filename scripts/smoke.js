@@ -109,19 +109,39 @@ try {
       await page.keyboard.up('Shift');
     }
 
-    // Hold the look key long enough to open the map, drifting meanwhile: the camera has to pull out and up, then
-    // glide back to the default view once it's let go. Timed with the rest.
+    // Zoom out with the wheel, then hold the look key long enough to open the map, drifting meanwhile: the camera has
+    // to pull out and up, then glide back to that zoom once it's let go. Then two taps of the look key glide it to
+    // the default view. Timed with the rest. Each glide is waited for rather than timed: in software WebGL on CI, a
+    // frame can take a third of a second, and each counts for at most 0.1 s (see main.js).
     const view = () => page.evaluate(() => window.blackHole.debug.camera());
+    const until = (test) =>
+      page.waitForFunction(test, null, { timeout: 30000, polling: 100 }).then(
+        () => true,
+        () => false,
+      );
+    await page.mouse.move(480, 300); // over you, so the cursor doesn't steer
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(1000);
+    const zoomed = await view();
     await page.keyboard.down('KeyW');
     await page.keyboard.down('Tab');
-    await page.waitForTimeout(2500);
+    const opened = await until(() => window.blackHole.debug.camera().distance > 60);
     const open = await view();
     await page.keyboard.up('Tab');
-    await page.waitForTimeout(3000);
+    await until(() => !window.blackHole.debug.camera().map);
     await page.keyboard.up('KeyW');
-    const closed = await view();
-    if (!(open.map && open.distance > 60 && open.elevation > 1.1)) errors.push(`the map didn't open: ${JSON.stringify(open)}`);
-    if (closed.map || Math.abs(closed.distance - CAMERA_DISTANCE) > 0.1) errors.push(`the camera didn't come back from the map: ${JSON.stringify(closed)}`);
+    const back = await view();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await until(() => window.blackHole.debug.camera().map);
+    await until(() => !window.blackHole.debug.camera().map);
+    const reset = await view();
+    if (!(opened && open.map && open.elevation > 1.1)) errors.push(`the map didn't open: ${JSON.stringify(open)}`);
+    if (!(zoomed.distance > CAMERA_DISTANCE + 1)) errors.push(`the wheel didn't zoom out: ${JSON.stringify(zoomed)}`);
+    if (back.map || Math.abs(back.distance / zoomed.distance - 1) > 0.02) {
+      errors.push(`the camera didn't come back from the map to ${zoomed.distance.toFixed(2)}: ${JSON.stringify(back)}`);
+    }
+    if (reset.map || Math.abs(reset.distance - CAMERA_DISTANCE) > 0.05) errors.push(`a double tap didn't reset the camera: ${JSON.stringify(reset)}`);
 
     const profile = await page.evaluate(() => window.blackHole.profile);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `tier-${tier}.png`) });

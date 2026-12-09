@@ -12,8 +12,9 @@ const LINE = 16;
 
 // The map: holding the look key past a moment (MAP.hold) pulls the real camera up and out over the scene while game
 // time slows, names the galaxies, structures and rivals in view, dims the places mostly eaten out, and rings the
-// compass's target. Letting go glides the camera back to its default angle and zoom, which also resets it after
-// you've zoomed out yourself. Only the camera moves: nothing here is in a checkpoint.
+// compass's target. Letting go glides the camera back to the angle and zoom you had before. Two quick taps of the
+// look key glide it to its default angle and zoom instead: the camera reset, after you've zoomed out yourself. Only
+// the camera moves: nothing here is in a checkpoint.
 //
 // `drawSize` is the renderer's size in CSS pixels, `eachGalaxy(visit)` visits every galaxy record, `holes` lists
 // the black holes with `player` first, and `ring` is a mesh drawing ringFragmentShader, for the compass's target.
@@ -30,14 +31,28 @@ export function createMap({ camera, controls, drawSize, eachGalaxy, holes, playe
     return { element, text: '', kind: '', shown: false };
   });
 
-  // 'idle' (the camera is yours), 'open' (heading for the map's view) or 'back' (gliding back to the default view).
+  // 'idle' (the camera is yours), 'open' (heading for the map's view) or 'back' (gliding to `home`).
   let state = 'idle';
+  // Where 'back' glides to: { distance, phi }, the distance in reach radii and phi the angle down from straight up.
+  // The view you had as the map opened (taken by steer()), or the default one for the camera reset. Null until then.
+  let home = null;
+  const DEFAULT_VIEW = { distance: CAMERA_DISTANCE, phi: Math.PI / 2 - CAMERA_ELEVATION };
   let depth = 0; // 0–1, how far the map has opened, in real time: the slow motion and the names follow it
   let opacity = ''; // the names' layer's, as last written
 
+  // The look key: how long it's been held as the HUD sees it, in real seconds (so a touch counts once it shows the
+  // labels). And for the camera reset, timed from the key's and the touch's own events (performance.now(), in ms)
+  // rather than by frames, so two quick taps can't fall into one frame: when it last went down, and when the last
+  // quick tap of it ended.
+  let held = 0;
+  let pressedAt = -Infinity;
+  let tappedAt = -Infinity;
+
   // Letting go of the camera's glide back: any drag or zoom of your own takes over.
   const onStart = () => {
-    if (state === 'back') state = 'idle';
+    if (state !== 'back') return;
+    state = 'idle';
+    home = null;
   };
   controls.addEventListener('start', onStart);
 
@@ -91,11 +106,33 @@ export function createMap({ camera, controls, drawSize, eachGalaxy, holes, playe
   }
 
   return {
-    // Every frame, before the camera moves, with the frame's real delta: `held` is whether the look key has been
-    // held long enough (and you're alive), which opens the map; letting go starts the glide back.
-    update(realDelta, held) {
-      if (held) state = 'open';
-      else if (state === 'open') state = 'back';
+    // As the look key (Tab, or a touch on the mass readout, however brief) goes down or up, while you're alive.
+    // Two taps, each and the gap between them under MAP.tap, start the glide to the default view: the camera reset.
+    // A tap ends before the map could open (MAP.tap < MAP.hold), so the map has nothing to do with it.
+    press(down) {
+      const now = performance.now();
+      if (down) {
+        pressedAt = now;
+        return;
+      }
+      if (now - pressedAt >= MAP.tap * 1000) return;
+      if (pressedAt - tappedAt < MAP.tap * 1000) {
+        state = 'back';
+        home = DEFAULT_VIEW;
+        tappedAt = -Infinity;
+      } else tappedAt = now;
+    },
+
+    // Every frame, before the camera moves, with the frame's real delta: `look` is whether the look key is held as
+    // the HUD sees it, and `alive` whether you are. Held past MAP.hold while you're alive, the map opens; letting go
+    // starts the glide back.
+    update(realDelta, { look, alive }) {
+      held = look ? held + realDelta : 0;
+      if (alive && held >= MAP.hold) {
+        // From a glide back, the view it was heading to is still yours; from your own, steer() takes it.
+        if (state === 'idle') home = null;
+        state = 'open';
+      } else if (state === 'open') state = 'back';
       depth = Math.min(1, Math.max(0, depth + (state === 'open' ? 1 : -1) * (realDelta / MAP.ease)));
     },
 
@@ -115,32 +152,36 @@ export function createMap({ camera, controls, drawSize, eachGalaxy, holes, playe
     },
 
     // Moves `offset` (the camera minus its target, for a reach radius of `scale`) toward the map's view while it's
-    // open, or back toward the default view once it's let go. The camera keeps its heading: only its height and
-    // distance change, the distance evenly in steps of ratio, so the glide feels the same at every size.
+    // open, or back toward `home` once it's let go. The camera keeps its heading: only its height and distance
+    // change, the distance evenly in steps of ratio, so the glide feels the same at every size.
     steer(offset, scale, realDelta) {
       if (state === 'idle') return;
       const open = state === 'open';
-      const radius = (open ? MAP.distance : CAMERA_DISTANCE) * scale;
-      const phi = Math.PI / 2 - (open ? MAP.elevation : CAMERA_ELEVATION);
-      const k = 1 - Math.exp(-MAP.rate * realDelta);
       spherical.setFromVector3(offset);
+      home ??= { distance: spherical.radius / scale, phi: spherical.phi };
+      const radius = (open ? MAP.distance : home.distance) * scale;
+      const phi = open ? Math.PI / 2 - MAP.elevation : home.phi;
+      const k = 1 - Math.exp(-MAP.rate * realDelta);
       const gap = Math.log(radius / Math.max(spherical.radius, 1e-9));
-      // Back, and close enough to the default view not to see the last step: it's settled there, and the camera's
+      // Back, and close enough to where it's heading not to see the last step: it's settled there, and the camera's
       // yours again.
       const settled = !open && Math.abs(gap) < 0.01 && Math.abs(phi - spherical.phi) < 0.005;
       spherical.radius = settled ? radius : spherical.radius * Math.exp(gap * k);
       spherical.phi = settled ? phi : spherical.phi + (phi - spherical.phi) * k;
       offset.setFromSpherical(spherical);
-      if (settled) state = 'idle';
+      if (settled) {
+        state = 'idle';
+        home = null;
+      }
     },
 
-    // `offset` (the camera minus its target) as a checkpoint should keep it: while the map has the camera, the
-    // default view on the same heading, so a retry doesn't start you out over the map.
+    // `offset` (the camera minus its target) as a checkpoint should keep it: while the map has the camera, the view
+    // it's heading back to, on the same heading, so a retry doesn't start you out over the map.
     resting(offset, scale) {
-      if (state === 'idle') return offset;
+      if (state === 'idle' || !home) return offset;
       spherical.setFromVector3(offset);
-      spherical.radius = CAMERA_DISTANCE * scale;
-      spherical.phi = Math.PI / 2 - CAMERA_ELEVATION;
+      spherical.radius = home.distance * scale;
+      spherical.phi = home.phi;
       return offset.setFromSpherical(spherical);
     },
 
@@ -204,7 +245,11 @@ export function createMap({ camera, controls, drawSize, eachGalaxy, holes, playe
     // Closes the map at once and hands the camera back, for a fresh start or a retry (which moves the camera).
     reset() {
       state = 'idle';
+      home = null;
       depth = 0;
+      held = 0;
+      pressedAt = -Infinity;
+      tappedAt = -Infinity;
       ring.visible = false;
       hideNames();
     },

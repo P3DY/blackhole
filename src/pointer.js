@@ -33,8 +33,9 @@ const NO_SENSOR = 2000; // ms to wait for a first tilt reading before giving up 
 // Holding a finger on `lookElement` (the mass readout) for LABELS.press seconds is the look key. It's a touch of its
 // own rather than a long press on the canvas, where a finger held still already means something in every mode
 // (drifting gently, heading for it, or boosting), and a second finger would turn the camera. Since the canvas never
-// sees it, you can hold it with one thumb and steer with the other.
-export function createPointer({ camera, controls, element, settings, lookElement }) {
+// sees it, you can hold it with one thumb and steer with the other. `onLookPress(down)` hears every touch there as it
+// lands and lifts, however brief, for the double tap that resets the camera (map.js).
+export function createPointer({ camera, controls, element, settings, lookElement, onLookPress }) {
   controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE }; // one finger is ours
 
   const stick = document.createElement('div');
@@ -264,11 +265,14 @@ export function createPointer({ camera, controls, element, settings, lookElement
     if (event.pointerType === 'mouse' || look) return;
     event.preventDefault();
     look = { id: event.pointerId, time: performance.now() };
+    onLookPress?.(true);
     lookElement.setPointerCapture?.(event.pointerId);
   }
 
   function onLookUp(event) {
-    if (look?.id === event.pointerId) look = null;
+    if (look?.id !== event.pointerId) return;
+    look = null;
+    onLookPress?.(false);
   }
 
   const noMenu = (event) => event.preventDefault(); // a long press would open the context menu

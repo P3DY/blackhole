@@ -41,6 +41,8 @@ describe('config', () => {
     }
     expect(MAP.distance).toBeLessThan(600 / 2);
     expect(MAP.elevation).toBeLessThanOrEqual(Math.PI / 2 - 0.15);
+    // A tap toward the camera reset has to end before the map would open.
+    expect(MAP.tap).toBeLessThan(MAP.hold);
   });
 
   it('lets you escape every hunt by boosting', () => {
