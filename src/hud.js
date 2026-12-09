@@ -306,6 +306,9 @@ export function createHud({ settings, onRetry, onStartOver }) {
   ];
 
   const hud = {
+    // The Game tab of the settings menu, where install.js adds its button.
+    gamePage: page,
+
     // Holding a touch on the mass readout is the look key on touch screens (see pointer.js).
     lookElement: $('.bh-readout'),
 

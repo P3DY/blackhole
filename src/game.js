@@ -74,7 +74,8 @@ import { createHud } from './hud.js';
 import { createHints } from './hints.js';
 import { createPointer } from './pointer.js';
 import { createAudio } from './audio.js';
-import { createSettings, reducedMotion } from './settings.js';
+import { createSettings, reducedMotion, touchScreen } from './settings.js';
+import { createInstall } from './install.js';
 import { createHaptics } from './haptics.js';
 import { createWakeLock } from './wake.js';
 import { createGraphics } from './graphics.js';
@@ -425,6 +426,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const settings = createSettings();
 
   const hud = createHud({ settings, onRetry: retry, onStartOver: startOver });
+  // An Install button under Retry and Start over, since the browser's own way is buried in its menu.
+  const install = createInstall({ settings, page: hud.gamePage, touch: touchScreen() });
 
   const audio = createAudio({ camera, settings });
 
@@ -1421,6 +1424,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       streamer.dispose();
       haptics.dispose();
       wakeLock.dispose();
+      install.dispose();
       pointer.dispose();
       audio.dispose();
       graphics.dispose();

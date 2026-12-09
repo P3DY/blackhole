@@ -162,8 +162,8 @@ try {
     await page.close();
   }
 
-  // Behaving like a phone app, on an emulated touch screen: the manifest and its icons load, hiding the page
-  // pauses and a tap carries on, and the back button opens the menu and closes it without leaving the page.
+  // Behaving like a phone app, on an emulated touch screen: the manifest and its icons load, the Game tab offers to
+  // add the game to the home screen, hiding the page pauses and a tap carries on, and the back button opens the menu and closes it without leaving the page.
   {
     const context = await browser.newContext({ viewport: { width: 412, height: 780 }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
@@ -175,6 +175,9 @@ try {
 
     errors.push(...(await page.evaluate(checkManifest)));
     if (!(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches))) errors.push("the touch screen wasn't emulated");
+    // Headless Chromium offers no install, so the Game tab's button says how to do it from the browser's menu.
+    const install = await page.evaluate(() => [...document.querySelectorAll('.bh-action')].find((button) => /home screen/.test(button.textContent))?.hidden);
+    if (install !== false) errors.push("the Game tab has no button to add the game to the home screen");
 
     const shown = (selector) => page.evaluate((selector) => !document.querySelector(selector).hidden, selector);
     const tap = async () => {
