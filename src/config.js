@@ -267,6 +267,17 @@ export const DOUBLE_TAP = { tap: 0.3, gap: 0.3 };
 // thrust from `full`. Holding a finger down boosts.
 export const TILT = { dead: 3, full: 18 };
 
+// Haptics, on phones that can vibrate (haptics.js), in milliseconds. A swallow buzzes `swallow` (on, off, on),
+// scaled from 0.4 to 1 by the meal's size as the devour sound is; a ring changing sides ticks once (`tick`) as it
+// becomes prey and twice as it becomes a threat. Near something heavier a pulse beats with the danger growl:
+// `pulse.length` long every `pulse.every` seconds, both from the first value at the faintest threat to the second
+// at the worst. Nothing pulses below `pulse.least` of the threat.
+export const HAPTICS = {
+  swallow: [70, 50, 40],
+  tick: 12,
+  pulse: { least: 0.05, length: [10, 40], every: [1.2, 0.35] },
+};
+
 export const KEYS = {
   forward: ['KeyW', 'ArrowUp'],
   back: ['KeyS', 'ArrowDown'],

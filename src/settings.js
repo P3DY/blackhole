@@ -3,6 +3,12 @@ import './settings.css';
 const GEAR =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.2a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4z" /></svg>';
 
+const BACK_GUARDS = 2; // history entries kept for the back button to use up (see catchBack)
+
+// Whether this is a touch screen: one gets the Touch tab (.bh-touch-only in settings.css), the back button, haptics
+// and a tap to carry on after a pause.
+export const touchScreen = () => window.matchMedia?.('(any-pointer: coarse)').matches ?? false;
+
 // The settings menu: a gear in the top-left corner that opens a small panel of tabs. It owns only the DOM. Each
 // module adds its own tab and rows, in the order they're created, and keeps its own state (remembered with the
 // helpers below). Clicks inside the menu never reach the canvas.
@@ -41,6 +47,27 @@ export function createSettings() {
   const onKey = (event) => event.code === 'Escape' && open(false);
   window.addEventListener('pointerdown', onOutside);
   window.addEventListener('keydown', onKey);
+
+  // On touch screens the back button (Android's) opens the panel, and closes it if it's open, as Esc does with a
+  // keyboard. Back only stays on the page if there's a history entry of ours to go back from, so we keep up to
+  // BACK_GUARDS of them above the page's own: one more after each tap while there are fewer, since Chrome skips
+  // entries a page adds without one (and may skip all but one added during the same one). Each back uses one up,
+  // so opening the menu and closing it again both work between taps, and a third back leaves as usual.
+  const catchBack = touchScreen() && typeof history.pushState === 'function';
+  let guards = 0;
+  const onTap = () => {
+    if (guards >= BACK_GUARDS || navigator.userActivation?.isActive === false) return;
+    history.pushState({ blackHole: true }, '');
+    guards++;
+  };
+  const onBack = () => {
+    guards = Math.max(0, guards - 1);
+    open(panel.hidden);
+  };
+  if (catchBack) {
+    window.addEventListener('pointerup', onTap, true);
+    window.addEventListener('popstate', onBack);
+  }
 
   // Each tab and the page it shows. The page you were on stays picked while the panel is closed.
   const pages = [];
@@ -165,6 +192,8 @@ export function createSettings() {
     dispose() {
       window.removeEventListener('pointerdown', onOutside);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerup', onTap, true);
+      window.removeEventListener('popstate', onBack);
       root.remove();
     },
   };
@@ -205,3 +234,9 @@ export function writeChoice(storage, value) {
 // Whether the player has asked for less motion. Read it when it's needed rather than once, so a change applies at once.
 const calmQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 export const reducedMotion = () => calmQuery?.matches ?? false;
+
+// Calls `callback()` whenever that changes. Returns a function that stops it.
+export function watchReducedMotion(callback) {
+  calmQuery?.addEventListener?.('change', callback);
+  return () => calmQuery?.removeEventListener?.('change', callback);
+}
