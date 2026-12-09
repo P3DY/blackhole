@@ -70,7 +70,16 @@ Status: Done
 - **Done when:** holding the look key past a moment pulls the camera up and out while game time slows, names show over what's around, eaten-out places dim, the compass's target is marked, and letting go glides back to the default view. Works on touch (a longer hold on the mass readout).
 - **Play:** at tiers 0, 4 and 14, hold the look key; zoom out with the mouse and use the map to come back.
 
-### M7 · Reading the balance
+### M7 · Teaching the look key
+
+Status: Todo
+
+Nothing teaches the look key, so the labels, the map and the camera reset are only found by reading the docs. A lesson for it in `hints.js`, on desktop and on touch screens, shown when it first helps rather than straight after the control lessons ([Keeping it immersive](gameplay.md#keeping-it-immersive): only when it matters).
+
+- **Done when:** the first time the compass turns up because you're starving, a looping gesture shows how to hold the look key: a held Tab key on desktop, and on a touch screen a finger held on the mass readout, drawn at the readout. It retires once you've opened the map. The first time you zoom the camera well out past the default view after that, a quieter cue shows the double tap that resets it, and retires once you've used it. Both are remembered across reloads like the other lessons, follow reduced motion, and are in gameplay.md's Hints section and tuning.md.
+- **Play:** open the preview fresh (it keeps its own lessons) on a desktop and on your phone, and drift out of the home galaxy until the compass shows: the lesson should appear; hold to open the map and it goes. Then zoom right out: the reset cue should appear; double-tap and it goes.
+
+### M8 · Reading the balance
 
 Status: Todo
 
@@ -79,7 +88,7 @@ The violet blend between red and blue by mass ratio, and the log-scale progress 
 - **Done when:** a heavier hole's ring and photon ring move from red through violet to blue as you near and pass its mass, the side change's flare and notes are unchanged, and the bar shows on pause and the end card only.
 - **Play:** at tier 0, feed beside the home core and watch it turn; pause to see the bar.
 
-### M8 · The shortcut
+### M9 · The shortcut
 
 Status: Todo
 
@@ -89,7 +98,7 @@ Status: Todo
 - **Done when:** a new player flying the rim of Cartwheel from the start no longer outgrows tier 1 without eating the home galaxy (or, for "dangerous", is likely to die trying); balance tests cover it.
 - **Play:** from a fresh start, fly straight to Cartwheel's rim and along it.
 
-### M9 · Controls and sound settings
+### M10 · Controls and sound settings
 
 Status: Todo
 
@@ -100,7 +109,7 @@ Gamepads, volume sliders for music, ambience and effects, and retiring the boost
 
 ## Phase 1: a deeper loop
 
-### M10 · Doppler beaming and merger chirps
+### M11 · Doppler beaming and merger chirps
 
 Status: Todo
 
@@ -109,7 +118,7 @@ The cheap, purely sensory part of [Physics that plays](roadmap.md#physics-that-p
 - **Done when:** the disks are brighter on their approaching side at every zoom; a merger chirps (rising, then a short ringdown) and ripples the screen around it, quieter and smaller the further away, and still under reduced motion.
 - **Play:** at tier 4, orbit the camera around your disk; swallow a rival; watch two rivals merge.
 
-### M11 · Merger kicks
+### M12 · Merger kicks
 
 Status: Todo
 
@@ -118,7 +127,7 @@ Status: Todo
 - **Done when:** every merger kicks the merged hole by a speed set by the mass ratio (constants in `config.js`, documented in tuning.md); a kick can't carry you across a heavier hole's shadow at the moment of a checkpoint; tests cover the kick's size.
 - **Play:** swallow a rival near your own mass, and one much smaller; feel the difference.
 
-### M12 · The Eddington limit
+### M13 · The Eddington limit
 
 Status: Todo
 
@@ -128,7 +137,7 @@ Status: Todo
 - **Done when:** past the cap, disk matter is flung outward instead of crossing your shadow, and nearby holes can eat it; the hiss is in the feeding sound; the balance tests still hold and tuning.md says how the cap paces each tier.
 - **Play:** dive straight into a galaxy's bulge at tier 3, then feed along its rim, and compare how fast you grow.
 
-### M13 · Spin
+### M14 · Spin
 
 Status: Todo
 
@@ -138,7 +147,7 @@ Status: Todo
 - **Done when:** spin grows with feeding and scatters on mergers; it raises what matter is worth and the jets' strength; a spinning hole's shadow is flattened on one side and its ring brighter on one side, with the warp untouched; the hunt inequality is rechecked in tests if boosting changes.
 - **Play:** feed hard at tier 2 and watch your shadow change; merge with a rival and watch it again.
 
-### M14 · Tidal disruption
+### M15 · Tidal disruption
 
 Status: Todo
 
@@ -147,7 +156,7 @@ Status: Todo
 - **Done when:** captured stars stretch along their orbit and flare below the limit, and go out without a flare above it (spin raises it); the change is noticeable around the Milky Way's tier.
 - **Play:** feed at tier 1, then at tier 5.
 
-### M15 · Friction and slingshots
+### M16 · Friction and slingshots
 
 Status: Todo
 
@@ -156,7 +165,7 @@ Dynamical friction and slingshots (from [Physics that plays](roadmap.md#physics-
 - **Done when:** drag grows with the stars around you; grazing a heavier hole's red ring without crossing it gives a kick or pays back boost, shown with a flare and a whoosh; rival paces and the hunt inequality are rechecked.
 - **Play:** fly through a bulge and then between galaxies; skim a heavier core's ring.
 
-### M16 · Companions, first kinds
+### M17 · Companions, first kinds
 
 Status: Todo
 
@@ -166,16 +175,16 @@ Status: Todo
 - **Done when:** these two can be captured into orbit, give their effect while they spiral in, can be pulled in early, are kept in checkpoints and cell deltas, appear from a new seeded stream per cell, and are capped at `MAX_COMPANIONS`.
 - **Play:** at tiers 1 to 4, catch one of each, keep one, swallow the other early.
 
-### M17 · Companions, the rest
+### M18 · Companions, the rest
 
 Status: Todo
 
 The magnetar, the intermediate-mass black hole and satellite galaxies; rivals holding companions.
 
-- **Done when:** as M16 for these three; an intermediate-mass hole takes a slot within the capacity limits; swallowing a rival passes on its companions.
+- **Done when:** as M17 for these three; an intermediate-mass hole takes a slot within the capacity limits; swallowing a rival passes on its companions.
 - **Play:** at tiers 4 and 14, catch each kind.
 
-### M18 · Mechanics for groups and clusters
+### M19 · Mechanics for groups and clusters
 
 Status: Todo
 
@@ -184,7 +193,7 @@ Status: Todo
 - **Done when:** clusters have glowing gas that feeds and slows you, some groups have orbiting core pairs, and each is explained once in the place name's subtitle the first time.
 - **Play:** at tiers 12 and 15.
 
-### M19 · Mechanics for superclusters and walls
+### M20 · Mechanics for superclusters and walls
 
 Status: Todo
 
@@ -193,7 +202,7 @@ Threads as fast lanes, and voids that cost more, for bands 17 and up.
 - **Done when:** threads are brighter and speed you along them, voids are darker and quieter and drain you faster, each explained once.
 - **Play:** at tiers 18 and 22.
 
-### M20 · Rivals with characters
+### M21 · Rivals with characters
 
 Status: Todo
 
@@ -202,7 +211,7 @@ Status: Todo
 - **Done when:** each named rival moves and sounds distinctly, the hunt inequality holds for each in tests, and gameplay.md's rival table says how each behaves.
 - **Play:** meet each of the seven in the opening.
 
-### M21 · Feeding streaks
+### M22 · Feeding streaks
 
 Status: Todo
 
