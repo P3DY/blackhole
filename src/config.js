@@ -45,7 +45,10 @@ export const CAMERA_ELEVATION = 0.9; // radians above the galactic plane
 // Every core or rival you swallow saves a checkpoint, which Retry (R) goes back to. It waits until it's safe:
 // nothing heavier within `safe` of its danger radii, and no rival hunting you. So a retry never starts you
 // somewhere you can't get away from.
-export const CHECKPOINT = { safe: 8 };
+//
+// Hiding or closing the page also stores where you are for the next visit, if it's just as safe, unless something
+// was stored less than `leave` seconds of game time ago.
+export const CHECKPOINT = { safe: 8, leave: 2 };
 
 // --- Rivals -----------------------------------------------------------------------
 

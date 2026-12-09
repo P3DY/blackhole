@@ -42,6 +42,9 @@ const formatTrip = (seconds) => (seconds < 60 ? `${seconds} s` : `${seconds / 60
 // A black hole's name in a sentence: "the Triangulum core", but "Sagittarius A*" or "Sköll". Works on a
 // checkpoint too, which keeps the name and article of what you swallowed.
 const called = ({ name, article }) => (article ? `the ${name}` : name);
+// What a checkpoint goes back to: just after what you swallowed, or where you left off when you last closed or hid
+// the page (kind 'left', see leave() in game.js).
+const since = (checkpoint) => (checkpoint.kind === 'left' ? 'where you left off' : `just after you swallowed ${called(checkpoint)}`);
 
 // The DOM layer over the canvas, kept quiet during play: your mass and feeding rate, a danger vignette, arrows
 // at the screen edge toward nearby black holes that are off screen, a compass toward the next place to feed once
@@ -364,7 +367,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
         eater.kind === 'core'
           ? `You crossed the event horizon of ${called(eater)}. It now weighs ${formatMass(eater.mass)}.`
           : `${eater.name} swallowed you. It now weighs ${formatMass(eater.mass)}.`;
-      if (checkpoint) body += ` Retry from just after you swallowed ${called(checkpoint)}.`;
+      if (checkpoint) body += ` Retry from ${since(checkpoint)}.`;
       const actions = checkpoint
         ? [
             ['Retry (R)', onRetry],
@@ -386,7 +389,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
     // the stats then), or null for the start.
     setCheckpoint(checkpoint) {
       retry.note.textContent = checkpoint
-        ? `To just after you swallowed ${called(checkpoint)}, at ${formatTime(checkpoint.stats.time)}.`
+        ? `To ${since(checkpoint)}, at ${formatTime(checkpoint.stats.time)}.`
         : 'From the start. Swallow a core or a rival to save a checkpoint.';
       startOver.note.textContent = checkpoint ? 'Back to the beginning. Your checkpoint is lost.' : 'Back to the beginning.';
     },
@@ -394,7 +397,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
     // A checkpoint has just been saved (or, with another `label`, picked up again after a reload): say so, briefly.
     noteCheckpoint(checkpoint, label = 'Checkpoint') {
       hud.setCheckpoint(checkpoint);
-      saved.textContent = `${label} · ${checkpoint.name}`;
+      saved.textContent = checkpoint.kind === 'left' ? label : `${label} · ${checkpoint.name}`;
       saved.classList.remove('show');
       void saved.offsetWidth; // restart the animation if the last note is still showing
       saved.classList.add('show');
