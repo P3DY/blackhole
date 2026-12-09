@@ -1,35 +1,18 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   BANDS,
   BOOST,
   BOOST_COST,
   CAMERA_DISTANCE,
   CAMERA_ELEVATION,
-  CAPTURES_PER_FRAME,
   CHECKPOINT,
-  COMPASS,
   CORE_NAMES,
   COSMOS,
-  DISK_CAPACITY,
   DRAG,
-  EINSTEIN,
-  FEED_TIME,
-  FLEE_RANGE,
   FULL_FEED,
   HAWKING,
-  HUNT_GIVE_UP,
-  HUNT_PREY,
-  HUNT_RANGE,
-  HUNT_REST,
-  HUNT_TIME,
   KEYS,
   MAX_HOLES,
-  MAX_LENSES,
   MAX_WARPS,
   PLAYTEST,
   PULL,
@@ -37,7 +20,6 @@ import {
   RINGS,
   RIVAL_APPETITE,
   RETRY_HOLD,
-  RIVAL_PACE,
   SHADOW_SIZE,
   SIDE_CHANGE,
   STAR_SIZE,
@@ -53,23 +35,17 @@ import {
   radiusOf,
   shadowOf,
 } from './config.js';
-import {
-  diskVertexShader,
-  fieldVertexShader,
-  jetVertexShader,
-  lensFragmentShader,
-  passVertexShader,
-  ringFragmentShader,
-  ringVertexShader,
-  starFragmentShader,
-} from './shaders.js';
+import { diskVertexShader, fieldVertexShader, jetVertexShader, ringFragmentShader, ringVertexShader, starFragmentShader } from './shaders.js';
 import { buildOpening, fieldsOf } from './fields.js';
 import { bandOf, cellAt } from './cosmos.js';
 import { createStreamer, pack, unpack } from './stream.js';
-import { queryGrid } from './grid.js';
-import { createHole, dangerRadius, planarDistance, spiralIn, warpToward } from './holes.js';
+import { createHole, dangerRadius, planarDistance, spiralIn } from './holes.js';
 import { createDisk } from './disk.js';
 import { createJets } from './jets.js';
+import { createCapture } from './capture.js';
+import { createRivals } from './rivals.js';
+import { createCompass } from './compass.js';
+import { createPost } from './post.js';
 import { createHud } from './hud.js';
 import { createHints } from './hints.js';
 import { createPointer } from './pointer.js';
@@ -79,7 +55,7 @@ import { createInstall } from './install.js';
 import { createHaptics } from './haptics.js';
 import { createWakeLock } from './wake.js';
 import { createGraphics } from './graphics.js';
-import { createSaves, fits } from './save.js';
+import { createSaves, fits, summarize } from './save.js';
 import { createProfiler } from './profile.js';
 import { TAU, createStarfield, disposeObject } from './utils.js';
 
@@ -153,6 +129,9 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
   const jets = createJets(particleMaterial(jetVertexShader));
   scene.add(jets.points);
+
+  // Stars within a roaming black hole's reach go into its disk.
+  const capture = createCapture({ fields, disk });
 
   // --- Black holes --------------------------------------------------------------
   //
@@ -237,12 +216,22 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   });
   const openingByKey = new Map(opening.map((galaxy) => [galaxy.key, galaxy]));
 
+  // Calls `visit` with every galaxy record: the opening's, then those of the cells the streamer has.
+  function eachGalaxy(visit) {
+    for (const galaxy of opening) visit(galaxy);
+    for (const galaxy of streamer.records.values()) visit(galaxy);
+  }
+
+  // The rivals' minds (rivals.js), and where the compass points you (compass.js).
+  const rivals = createRivals({ player, holes, eachGalaxy });
+  const compass = createCompass({ player, eachGalaxy });
+
   // A rival `name` weighing `mass` at (x, z), feeding on `galaxy`. Null if there's no slot for it.
   function spawnRival(name, mass, x, z, galaxy, key) {
     const rival = createHole('rival', name, mass, { key });
     if (!addHole(rival)) return null;
     rival.position.set(x, 0, z);
-    rival.ai = { mode: 'feed', galaxy, timer: -20 * Math.random(), rest: 0 }; // staggered, so they don't all move on at once
+    rival.ai = rivals.mind(galaxy);
     rival.edible = rival.mass < player.mass;
     rival.tint.copy(tintOf(rival));
     return rival;
@@ -306,46 +295,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
   // --- Post-processing ----------------------------------------------------------
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-
-  const lensPass = new ShaderPass(
-    new THREE.ShaderMaterial({
-      vertexShader: passVertexShader,
-      fragmentShader: lensFragmentShader,
-      uniforms: {
-        tDiffuse: { value: null },
-        uLenses: { value: Array.from({ length: MAX_LENSES }, () => new THREE.Vector4()) },
-        uTints: { value: Array.from({ length: MAX_LENSES }, () => new THREE.Color()) },
-        uLensCount: { value: 0 },
-        uAspect: { value: 1 },
-        uPixel: { value: 0.001 },
-      },
-    }),
-  );
-  composer.addPass(lensPass);
-
-  const bloomPass = new UnrealBloomPass(drawSize.clone(), 0.75, 0.4, 0.55);
-  composer.addPass(bloomPass);
-  // The bloom can run at a share of the draw size (the Video tab's preset). Each halving blurs one mip fewer, and
-  // each mip takes the weight of the one a level wider than it, since at half size mip i is as wide on screen as
-  // mip i + 1 at full size. The mips left out are tinted black, as the composite shader always reads all five.
-  const bloomMips = bloomPass.nMips;
-  const bloomFactors = [...bloomPass.compositeMaterial.uniforms.bloomFactors.value];
-  const setBloomSize = bloomPass.setSize.bind(bloomPass);
-  let bloomScale = 1;
-  bloomPass.setSize = (width, height) => setBloomSize(Math.max(1, width * bloomScale), Math.max(1, height * bloomScale));
-  function sizeBloom(scale) {
-    bloomScale = scale;
-    const skip = Math.round(Math.log2(1 / scale));
-    bloomPass.nMips = bloomMips - skip;
-    bloomPass.compositeMaterial.uniforms.bloomFactors.value = bloomFactors.map((_, i) => bloomFactors[i + skip] ?? 0);
-    bloomPass.bloomTintColors.forEach((tint, i) => tint.setScalar(i < bloomPass.nMips ? 1 : 0));
-    bloomPass.setSize(drawSize.x * pixelRatio, drawSize.y * pixelRatio);
-  }
-  let lensCap = MAX_LENSES; // how many black holes the lens pass draws (the Video tab's preset)
-  const outputPass = new OutputPass();
-  composer.addPass(outputPass);
+  // The lens pass, bloom and output (post.js).
+  const post = createPost({ renderer, scene, camera, drawSize });
 
   // Follows the renderer's size and pixel ratio, whoever changed them: the host on a resize, the Video tab, or
   // a move to a screen of another density. Points and ring widths are in screen pixels, so they follow the ratio.
@@ -355,8 +306,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     renderer.getSize(drawSize);
     if (ratio === pixelRatio && x === drawSize.x && y === drawSize.y) return;
     pixelRatio = ratio;
-    composer.setPixelRatio(ratio);
-    composer.setSize(drawSize.x, drawSize.y);
+    post.fit(ratio);
     fieldUniforms.uSize.value = STAR_SIZE * ratio;
     disk.points.material.uniforms.uSize.value = STAR_SIZE * ratio;
     jets.points.material.uniforms.uSize.value = STAR_SIZE * ratio;
@@ -447,11 +397,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const graphics = createGraphics({
     renderer,
     settings,
-    onBloom: (on) => (bloomPass.enabled = on),
+    onBloom: (on) => post.setBloom(on),
     onPreset: ({ stars, bloom, lenses }) => {
       fieldUniforms.uDensity.value = stars;
-      lensCap = Math.min(lenses, MAX_LENSES);
-      sizeBloom(bloom);
+      post.setPreset({ bloom, lenses });
     },
   });
 
@@ -707,9 +656,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     hud.hideOverlay();
     hints.reset();
     pointer.recentre();
-    compassTarget = null;
-    compassDue = 0;
-    hunger = 0;
+    compass.reset();
     timeScale = 1;
     audio.reset();
   }
@@ -772,80 +719,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       stats.reached = BANDS[band].title;
       hud.notePlace(BANDS[band].title, true);
     }
-    const enter = (galaxy) => {
+    eachGalaxy((galaxy) => {
       if (visited.has(galaxy.key) || !galaxy.field || galaxy.field.fade < 1) return;
       if (planarDistance(galaxy, player.position) > galaxy.radius) return;
       visited.add(galaxy.key);
       hud.notePlace(galaxy.name);
-    };
-    for (const galaxy of opening) enter(galaxy);
-    for (const galaxy of streamer.records.values()) enter(galaxy);
-  }
-
-  // --- Capture ------------------------------------------------------------------
-
-  const spot = new THREE.Vector3();
-  const warpers = []; // roaming black holes, in the order their warps are applied
-
-  // The vertex shader's gravity warps, for one point (mutated in place).
-  function warpAll(point) {
-    for (const hole of warpers) warpToward(point, hole.position, REACH * hole.size);
-  }
-
-  // Moves a star from its field into `hole`'s accretion disk, starting from where the warps drew it.
-  function capture(field, i, cos, sin, hole) {
-    const k = i * 3;
-    const lx = field.positions[k];
-    const lz = field.positions[k + 2];
-    spot.set(field.x + cos * lx + sin * lz, field.positions[k + 1], field.z - sin * lx + cos * lz);
-
-    // The field's rotation carries the star along: v = ω × r.
-    const vx = field.spinRate * (spot.z - field.z);
-    const vz = -field.spinRate * (spot.x - field.x);
-    warpAll(spot);
-
-    // Stars from far bigger galaxies are drawn huge; keep them in proportion to this disk.
-    const scale = Math.min(field.scales[i], (3 * hole.shadow) / SHADOW_SIZE);
-    disk.add(spot, vx, vz, hole, field.colors, k, scale, field.masses[i]);
-
-    field.alive[i] = 0;
-    field.remaining--;
-    field.dirtyMin = Math.min(field.dirtyMin, i);
-    field.dirtyMax = Math.max(field.dirtyMax, i);
-  }
-
-  function captureNearby() {
-    let budget = Math.min(CAPTURES_PER_FRAME, DISK_CAPACITY - disk.count);
-
-    for (const hole of warpers) {
-      const reach = REACH * hole.size;
-      for (const field of fields) {
-        if (budget <= 0) break;
-        if (field.remaining === 0 || field.fade === 0) continue;
-
-        const dx = hole.position.x - field.x;
-        const dz = hole.position.z - field.z;
-        if (dx * dx + dz * dz > (field.grid.radius + reach) ** 2) continue;
-
-        // Into the field's local space, undoing its rotation (rotation.y = angle).
-        const cos = Math.cos(field.angle);
-        const sin = Math.sin(field.angle);
-        queryGrid(field, dx * cos - dz * sin, dx * sin + dz * cos, reach, (i) => {
-          capture(field, i, cos, sin, hole);
-          return --budget > 0;
-        });
-      }
-    }
-
-    // Upload only the stretch of the alive flags that changed.
-    for (const field of fields) {
-      if (field.dirtyMax < 0) continue;
-      field.aliveAttribute.addUpdateRange(field.dirtyMin, field.dirtyMax - field.dirtyMin + 1);
-      field.aliveAttribute.needsUpdate = true;
-      field.points.visible = field.remaining > 0 && field.fade > 0;
-      field.dirtyMin = Infinity;
-      field.dirtyMax = -1;
-    }
+    });
   }
 
   // --- Movement -----------------------------------------------------------------
@@ -853,7 +732,6 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const up = new THREE.Vector3(0, 1, 0);
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
-  const aim = new THREE.Vector3();
   const offset = new THREE.Vector3();
   const projected = new THREE.Vector3();
   let cameraScale = REACH * player.shadow;
@@ -929,169 +807,6 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     if (distance < eater.size * 0.6) swallow(hole, eater);
   }
 
-  // --- Rivals -------------------------------------------------------------------
-
-  // The galaxy a rival should feed on next: plenty of stars left, about its size, not too far away. Any galaxy
-  // record will do: the opening's, or a cell's whose stars have arrived. With none that suits, it stays where it
-  // is, if that's still there.
-  function pickGalaxy(rival) {
-    const current = rival.ai.galaxy?.dropped ? null : rival.ai.galaxy;
-    let best = current;
-    let bestScore = 0;
-    const consider = (galaxy) => {
-      const { field } = galaxy;
-      if (!field || field.fade === 0) return;
-      const left = field.remaining / field.count;
-      const fit = arrivalMass(galaxy.radius) / rival.mass;
-      if (left < 0.25 || fit < 0.25 || fit > 4) return;
-      const distance = Math.hypot(galaxy.x - rival.position.x, galaxy.z - rival.position.z);
-      const stay = galaxy === current ? 0.3 : 1; // prefer somewhere new
-      const score = ((left * galaxy.radius) / (distance + galaxy.radius)) * stay * (0.7 + Math.random() * 0.6);
-      if (score > bestScore) {
-        bestScore = score;
-        best = galaxy;
-      }
-    };
-    for (const galaxy of opening) consider(galaxy);
-    for (const galaxy of streamer.records.values()) consider(galaxy);
-    return best;
-  }
-
-  // --- Compass ------------------------------------------------------------------
-
-  // The galaxy or structure the compass points you toward, chosen now and then by chooseCompass().
-  let compassTarget = null;
-  let compassDue = 0; // real seconds until it's chosen again
-  // Game seconds your appetite has been under COMPASS.hungry, back to 0 once it tops COMPASS.fed. The compass shows
-  // from COMPASS.starve on, so it only turns up when you've run out of things to eat.
-  let hunger = 0;
-
-  // How well a galaxy that expects you to arrive weighing `fit` times your mass suits you: 1 when it's your size,
-  // half when it's a tier and a half smaller or bigger.
-  const suitOf = (fit) => 1 / (1 + (Math.log(fit) / Math.log(4)) ** 2);
-
-  // Where you should head to feed, much as pickGalaxy() judges it for a rival, but without the randomness and with
-  // the one already chosen favoured (COMPASS.stick). If you're inside one that would do, it's that one, and the
-  // compass hides. Null if nothing near suits you.
-  function chooseCompass() {
-    const current = compassTarget?.dropped ? null : compassTarget;
-    let best = null;
-    let bestScore = 0;
-    let home = null;
-    let homeScore = 0;
-    const consider = (galaxy) => {
-      const { field } = galaxy;
-      if (!field || field.fade === 0) return;
-      const left = field.remaining / field.count;
-      const fit = arrivalMass(galaxy.radius) / player.mass;
-      if (left < COMPASS.left || fit < COMPASS.fit[0] || fit > COMPASS.fit[1]) return;
-      const distance = planarDistance(galaxy, player.position);
-      const stay = galaxy === current ? COMPASS.stick : 1;
-      const score = ((left * suitOf(fit) * galaxy.radius) / (distance + galaxy.radius)) * stay;
-      if (distance < galaxy.radius && score > homeScore) {
-        homeScore = score;
-        home = galaxy;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        best = galaxy;
-      }
-    };
-    for (const galaxy of opening) consider(galaxy);
-    for (const galaxy of streamer.records.values()) consider(galaxy);
-    compassTarget = home ?? best;
-  }
-
-  // The compass's target for the HUD, or null while it should hide: you aren't alive, or you're inside it.
-  function compassShown() {
-    if (player.state !== 'alive' || !compassTarget || compassTarget.dropped) return null;
-    return planarDistance(compassTarget, player.position) < compassTarget.radius ? null : compassTarget;
-  }
-
-  function setMode(rival, mode) {
-    rival.ai.mode = mode;
-    rival.ai.timer = 0;
-    if (mode === 'travel') rival.ai.galaxy = pickGalaxy(rival);
-  }
-
-  // Picks what a rival is doing (feed, travel, hunt you or flee from you) and sets its thrust.
-  function think(rival, delta) {
-    const { ai } = rival;
-    ai.timer += delta;
-    ai.rest = Math.max(0, ai.rest - delta);
-    const reach = REACH * rival.size;
-    const toPlayer = planarDistance(rival.position, player.position);
-    const playerAlive = player.state === 'alive';
-
-    // Its galaxy was left behind and dropped: it picks another, but keeps hunting or fleeing if it was.
-    if (ai.galaxy?.dropped) ai.galaxy = pickGalaxy(rival);
-
-    if (playerAlive && player.mass > rival.mass && toPlayer < REACH * player.size * FLEE_RANGE) {
-      if (ai.mode !== 'flee') setMode(rival, 'flee');
-    } else if (ai.mode === 'flee') {
-      setMode(rival, 'travel');
-    } else if (ai.mode === 'hunt') {
-      const lost = toPlayer > reach * HUNT_GIVE_UP || ai.timer > HUNT_TIME;
-      if (!playerAlive || player.mass > rival.mass * 0.95 || lost) {
-        ai.rest = HUNT_REST;
-        setMode(rival, 'travel');
-      }
-    } else if (
-      playerAlive &&
-      ai.rest === 0 &&
-      player.mass < rival.mass * 0.9 &&
-      player.mass > rival.mass * HUNT_PREY &&
-      toPlayer < reach * HUNT_RANGE
-    ) {
-      setMode(rival, 'hunt');
-    }
-
-    const { galaxy } = ai;
-    if (ai.mode === 'hunt') {
-      aim.copy(player.position).addScaledVector(player.velocity, 0.4).sub(rival.position); // lead the target
-    } else if (ai.mode === 'flee') {
-      aim.subVectors(rival.position, player.position).normalize();
-      const weave = 0.5 * Math.sin(ai.timer * 1.3); // so it isn't a straight line to run down
-      aim.set(aim.x - aim.z * weave, 0, aim.z + aim.x * weave);
-    } else if (!galaxy) {
-      aim.subVectors(player.position, rival.position); // nowhere to feed: head for where things are happening
-    } else {
-      const gx = rival.position.x - galaxy.x;
-      const gz = rival.position.z - galaxy.z;
-      const fromCenter = Math.hypot(gx, gz) || 1e-6;
-      if (ai.mode === 'travel') {
-        aim.set(-gx, 0, -gz);
-        if (fromCenter < galaxy.radius * 0.8) setMode(rival, 'feed');
-      } else {
-        // Feed: circle the galaxy, tightening the orbit, but never close to a heavier core.
-        const { core, field } = galaxy;
-        const coreDanger = core && core.state === 'alive' && core.mass > rival.mass ? dangerRadius(core, rival, RIVAL_PACE.feed) : 0;
-        const floor = Math.max(galaxy.radius * 0.12, coreDanger * 3);
-        const want = Math.max(floor, galaxy.radius * (0.75 - Math.max(ai.timer, 0) * 0.015));
-        const radial = clamp((want - fromCenter) / want, -1.5, 1.5) * 2;
-        aim.set((gz + gx * radial) / fromCenter, 0, (-gx + gz * radial) / fromCenter);
-        if (ai.timer > FEED_TIME || (field && field.remaining < field.count * 0.2)) setMode(rival, 'travel');
-      }
-    }
-    aim.y = 0;
-    aim.normalize();
-
-    // Steer clear of anything heavier: a push that grows as it gets closer.
-    const pace = RIVAL_PACE[ai.mode];
-    for (const other of holes) {
-      if (other === rival || other.state !== 'alive' || other.mass <= rival.mass) continue;
-      const keepOut = 2 * dangerRadius(other, rival, pace);
-      const dx = rival.position.x - other.position.x;
-      const dz = rival.position.z - other.position.z;
-      const distance = Math.hypot(dx, dz) || 1e-6;
-      const push = 3 * clamp((2 * keepOut - distance) / keepOut, 0, 2);
-      aim.x += (dx / distance) * push;
-      aim.z += (dz / distance) * push;
-    }
-
-    rival.thrust.copy(aim).normalize().multiplyScalar(THRUST * rival.size * pace);
-  }
-
   // --- Rendering helpers --------------------------------------------------------
 
   const PHOTON = { you: new THREE.Color(TINTS.you), heavier: new THREE.Color(TINTS.heavier), lighter: new THREE.Color(TINTS.lighter) };
@@ -1102,50 +817,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     return hole.edible ? PHOTON.lighter : PHOTON.heavier;
   }
 
-  const lenses = lensPass.uniforms.uLenses.value;
-  const tints = lensPass.uniforms.uTints.value;
   const tanHalfFov = () => Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-  // The black holes this frame that are big enough on screen to bend light.
-  const candidates = Array.from({ length: MAX_HOLES }, () => ({ u: 0, v: 0, radius: 0, brightness: 0, tint: null }));
-  let candidateCount = 0;
 
   // The smallest radius a ring at `position` can have and still be RINGS.minPixels across on screen.
   function leastRingRadius(position) {
     const depth = -projected.copy(position).applyMatrix4(camera.matrixWorldInverse).z;
     return depth > camera.near ? (2 * RINGS.minPixels * depth * tanHalfFov()) / drawSize.y : 0;
-  }
-
-  // Notes a black hole for the lens pass, if it's big enough on screen to matter.
-  function addLens(position, shadow, brightness, tint) {
-    if (shadow <= 0) return;
-
-    projected.copy(position).applyMatrix4(camera.matrixWorldInverse);
-    const depth = -projected.z;
-    if (depth <= camera.near) return;
-
-    const radius = (0.5 * shadow) / (depth * tanHalfFov()); // fraction of screen height
-    if (radius * drawSize.y < 0.4) return;
-
-    projected.applyMatrix4(camera.projectionMatrix);
-    const u = projected.x * 0.5 + 0.5;
-    const v = projected.y * 0.5 + 0.5;
-    const margin = radius * EINSTEIN * 14; // where its deflection fades out
-    if (u < -margin / camera.aspect || u > 1 + margin / camera.aspect || v < -margin || v > 1 + margin) return;
-
-    Object.assign(candidates[candidateCount++], { u, v, radius, brightness, tint });
-  }
-
-  // Hands the noted black holes to the lens pass: the biggest on screen, if there are more than it can draw.
-  function writeLenses() {
-    let chosen = candidates;
-    if (candidateCount > lensCap) chosen = candidates.slice(0, candidateCount).sort((a, b) => b.radius - a.radius);
-    const count = Math.min(candidateCount, lensCap);
-    for (let i = 0; i < count; i++) {
-      const { u, v, radius, brightness, tint } = chosen[i];
-      tints[i].copy(tint);
-      lenses[i].set(u, v, radius, brightness);
-    }
-    lensPass.uniforms.uLensCount.value = count;
   }
 
   // Whatever has (eventually) swallowed this black hole, or the hole itself if it's still around.
@@ -1182,44 +859,26 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     return true;
   });
 
-  // For the smoke test, in development (and in previews): save a checkpoint now, and compare what a reload brings back. `describe()`
-  // sums a checkpoint up in JSON, and `resumed` resolves with that of the game straight after it picked up the
+  // For the smoke test, in development (and in previews): save a checkpoint now, and compare what a reload brings back. `summarize()`
+  // (save.js) sums a checkpoint up in JSON, and `resumed` resolves with that of the game straight after it picked up the
   // last visit's checkpoint (before a frame has passed), or null if it didn't.
   const debug = PLAYTEST && {
     profiler,
-    save: () => saveCheckpoint({ name: 'a test', article: false, kind: 'core' }).then(() => describe(checkpoint)),
+    save: () => saveCheckpoint({ name: 'a test', article: false, kind: 'core' }).then(() => summarize(checkpoint)),
     // What leave() stored as the page was last hidden, once it's stored, or null if it stored nothing.
-    left: () => (left ? saves.load().then(() => describe(left)) : Promise.resolve(null)),
+    left: () => (left ? saves.load().then(() => summarize(left)) : Promise.resolve(null)),
     // Whether a checkpoint could be saved now, and where you are stored on leaving, and the game time.
     safe: () => ({ safe, leavable, loaded, time: stats.time }),
-    resumed: resumed.then((done) => (done ? describe(snapshot()) : null)),
+    resumed: resumed.then((done) => (done ? summarize(snapshot()) : null)),
     // The Video tab's preset: `quality('low')` picks one as the menu would, `quality()` says which it is.
     quality: (key) => (key ? graphics.pick(key) : graphics.preset),
     // Whether the screen's wake lock is held now.
     awake: () => wakeLock.held,
   };
-  function describe({ fields, cosmos, holes, disk, stats, visited, won }) {
-    const sum = (bytes) => bytes.reduce((total, byte, i) => (total + byte * (i + 1)) % 1000003, 0);
-    return {
-      fields: fields.map(({ eaten, remaining }) => [remaining, sum(eaten)]),
-      cosmos: [...cosmos].map(([key, delta]) => [key, delta.fields.map((field) => field?.remaining ?? null), delta.core, delta.rival]).sort(),
-      holes: holes
-        .map((hole) => [hole.key, hole.state, +hole.mass.toPrecision(9), +hole.position.x.toPrecision(9), +hole.position.z.toPrecision(9)])
-        .sort(),
-      disk: [disk.count, sum(new Uint8Array(disk.positions.buffer, disk.positions.byteOffset, disk.positions.byteLength))],
-      stats,
-      visited: [...visited].sort(),
-      won,
-    };
-  }
-
   // Every shader is compiled now, while the game loads. Otherwise the rings' would wait until the first one shows,
   // and on a phone compiling it stalls that frame, just as a black hole comes near. compile() includes hidden
-  // objects. It's done with the composer's buffer bound, since the scene is drawn into that rather than the
-  // screen, and the shaders for each differ.
-  renderer.setRenderTarget(composer.renderTarget1);
-  renderer.compile(scene, camera);
-  renderer.setRenderTarget(null);
+  // objects, and is done with the composer's buffer bound (see post.compile()).
+  post.compile();
 
   // --- Frame --------------------------------------------------------------------
 
@@ -1261,7 +920,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       }
 
       if (player.state === 'alive') steer();
-      for (const hole of roamers) if (hole.kind === 'rival' && hole.state === 'alive') think(hole, delta);
+      for (const hole of roamers) if (hole.kind === 'rival' && hole.state === 'alive') rivals.think(hole, delta);
       for (const hole of roamers) if (hole.state === 'alive') move(hole, delta);
       for (const hole of holes) if (hole.state === 'falling') sink(hole, delta);
       // Swallowed rivals give up their slots, unless you're gone: the camera follows whatever ate you, which
@@ -1286,17 +945,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       }
       if (player.state === 'alive') {
         notePlaces();
-        compassDue -= frameDelta;
-        if (compassDue <= 0 || compassTarget?.dropped) {
-          chooseCompass();
-          compassDue = COMPASS.every;
-        }
+        compass.update(frameDelta);
       }
       profiler?.mark('fields');
 
-      warpers.length = 0;
-      for (const hole of roamers) if (hole.state === 'alive' && warpers.length < MAX_WARPS) warpers.push(hole);
-      captureNearby();
+      capture.update(roamers);
       profiler?.mark('capture');
 
       // Feeding: rivals keep only part of what they swallow.
@@ -1308,8 +961,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         const roaming = hole.state === 'alive' && hole.kind !== 'core';
         hole.appetite = roaming ? clamp(hole.feedRate / hole.mass / FULL_FEED, 0, 1) : 0;
       }
-      if (player.state !== 'alive' || player.appetite > COMPASS.fed) hunger = 0;
-      else if (player.appetite < COMPASS.hungry) hunger += delta;
+      compass.digest(delta);
       if (player.state === 'alive') {
         // Hawking radiation, plus the cost of boosting.
         player.mass *= Math.exp(-(HAWKING + (player.boosting ? BOOST_COST : 0)) * delta);
@@ -1387,7 +1039,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
       // A checkpoint for what you last swallowed, once nothing heavier is close and nothing is hunting you.
       // Leaving stores where you are by a looser rule, since the next visit starts paused (see leave()).
-      const hunted = roamers.some((hole) => hole.kind === 'rival' && hole.state === 'alive' && hole.ai.mode === 'hunt');
+      const hunted = rivals.hunting();
       safe = playing && !hunted && danger < 1 / CHECKPOINT.safe ** 2;
       leavable = playing && !hunted && danger < 1 / CHECKPOINT.leaveSafe ** 2;
       if (pending && safe) saveCheckpoint(pending);
@@ -1419,24 +1071,17 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
       // --- Uniforms ---
       fieldUniforms.uTime.value = elapsed - timeLost;
+      const { warpers } = capture;
       fieldUniforms.uWarpCount.value = warpers.length;
       warpers.forEach((hole, i) => fieldUniforms.uWarps.value[i].set(hole.position.x, hole.position.y, hole.position.z, REACH * hole.size));
 
-      candidateCount = 0;
-      lensPass.uniforms.uAspect.value = camera.aspect;
-      lensPass.uniforms.uPixel.value = 1 / (drawSize.y * pixelRatio);
-      for (const hole of holes) {
-        if (hole.state === 'gone') continue;
-        const brightness = hole.kind === 'core' ? 0.35 : (hole === player ? 0.5 : 0.4) + 2 * hole.appetite;
-        addLens(hole.position, hole.size, brightness, hole.tint);
-      }
-      writeLenses();
+      post.drawLenses(holes, player);
       profiler?.mark('camera');
 
       if (player.state !== 'alive') danger = 0;
       const look = isDown(KEYS.look) || pointer.looking;
       lookHeld = look ? lookHeld + realDelta : 0;
-      hud.update({ camera, player, holes, danger, compass: compassShown(), starving: hunger >= COMPASS.starve, look });
+      hud.update({ camera, player, holes, danger, compass: compass.shown(), starving: compass.starving, look });
       profiler?.mark('hud');
       timeScale = hints.update(frameDelta, { camera, player, holes, touch: pointer.mode });
       profiler?.mark('hints');
@@ -1450,7 +1095,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     },
 
     render(delta) {
-      composer.render(delta);
+      post.render(delta);
       profiler?.mark('render');
       profiler?.end(!frameStopped);
     },
@@ -1473,10 +1118,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       hud.dispose();
       hints.dispose();
       settings.dispose();
-      lensPass.dispose();
-      bloomPass.dispose();
-      outputPass.dispose();
-      composer.dispose();
+      post.dispose();
       disposeObject(scene);
     },
   };
