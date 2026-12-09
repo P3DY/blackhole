@@ -16,7 +16,7 @@ import { buildCellParts, fieldsOf } from './fields.js';
 // dropped frame each, but every cell still gets its stars.
 export function createStreamer({ scene, fields, material, onBuild, onFold, onDrop }) {
   const records = new Map(); // cell key → { key, cell, name, x, z, radius, tier, core, field, fields, dropped }
-  let deltas = new Map(); // cell key → { fields: [{ eaten, remaining }], core: { gone, mass }, rival }
+  let deltas = new Map(); // cell key → { fields: [{ eaten, remaining, count }], core: { gone, mass }, rival }
   const waiting = new Map(); // request id → { record, ring, sector }: the record its fields are for, and its cell
   const arrived = []; // { record, parts } built, waiting to go into the scene
   const local = []; // request ids to build on this thread, without the worker
@@ -68,17 +68,14 @@ export function createStreamer({ scene, fields, material, onBuild, onFold, onDro
   }
 
   // Puts a cell's fields into the scene, with the stars you'd eaten there still gone. `time` (game time) sets how
-  // far a galaxy has turned.
+  // far a galaxy has turned. A field saved with another number of stars (by a version of the game whose cells
+  // were laid out differently) is forgotten rather than unpacked onto other stars.
   function fill(record, parts, time) {
     const delta = deltaOf(record.key);
     record.fields = fieldsOf(parts, material);
     record.field = record.fields[0];
     record.fields.forEach((field, i) => {
-      const saved = delta.fields[i];
-      if (saved) {
-        unpack(saved.eaten, field.alive);
-        field.remaining = saved.remaining;
-      }
+      if (delta.fields[i] && !restoreField(delta.fields[i], field)) delta.fields[i] = null;
       field.angle = field.spinRate * time;
       field.points.rotation.y = field.angle;
       scene.add(field.points);
@@ -90,7 +87,7 @@ export function createStreamer({ scene, fields, material, onBuild, onFold, onDro
   function fold(record) {
     const delta = deltaOf(record.key);
     record.fields.forEach((field, i) => {
-      if (field.remaining < field.count) delta.fields[i] = { eaten: pack(field.alive), remaining: field.remaining };
+      if (field.remaining < field.count) delta.fields[i] = { eaten: pack(field.alive), remaining: field.remaining, count: field.count };
     });
     onFold(record, delta);
   }
@@ -184,7 +181,7 @@ function copyDeltas(deltas) {
   const copy = new Map();
   for (const [key, { fields, core, rival }] of deltas) {
     copy.set(key, {
-      fields: fields.map((field) => field && { eaten: field.eaten.slice(), remaining: field.remaining }),
+      fields: fields.map((field) => field && { eaten: field.eaten.slice(), remaining: field.remaining, count: field.count }),
       core: core && { ...core },
       rival,
     });
@@ -201,4 +198,17 @@ export function pack(alive) {
 
 export function unpack(bits, alive) {
   for (let i = 0; i < alive.length; i++) alive[i] = bits[i >> 3] & (1 << (i & 7)) ? 0 : 1;
+}
+
+// Puts a field's saved state (`{ eaten, remaining, count }`, from a cell's delta) back into `field`, if it was
+// saved from a field with as many stars, and says whether it did. One that wasn't is left alone, so `field` keeps
+// all its stars.
+export function restoreField(saved, field) {
+  const { count } = field;
+  const fits =
+    saved.count === count && saved.eaten instanceof Uint8Array && saved.eaten.length === Math.ceil(count / 8) && saved.remaining <= count;
+  if (!fits) return false;
+  unpack(saved.eaten, field.alive);
+  field.remaining = saved.remaining;
+  return true;
 }
