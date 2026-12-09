@@ -73,7 +73,8 @@
   background: linear-gradient(270deg, #ff7a3d, #ffe0a0, #a8c4ff);
 }
 
-/* A checkpoint was just saved: a line under the meter that fades in, stays a moment and fades away. */
+/* A checkpoint was just saved: a line under the meter that fades in, stays a moment and fades away, after a small
+   black hole whose ring spins like a loading icon while the save is stored ("Saving…"), and closes once it is. */
 .bh-saved {
   position: absolute;
   top: 100%;
@@ -85,24 +86,84 @@
   text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
   white-space: nowrap;
   opacity: 0;
+  transform: translateY(-3px);
+  transition:
+    opacity 0.6s ease-in-out,
+    transform 0.6s ease-in-out;
 }
 
 .bh-saved.show {
-  animation: bh-saved 4s ease-in-out;
+  opacity: 1;
+  transform: none;
 }
 
-@keyframes bh-saved {
-  0% {
-    opacity: 0;
-    transform: translateY(-3px);
+.bh-saved i {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border-radius: 50%;
+  background: #000;
+  border: 1.5px solid #c8d8ff;
+  box-shadow: 0 0 5px 1px rgba(200, 216, 255, 0.45);
+  transition: border-color 0.4s;
+}
+
+.bh-saved.saving i {
+  border-color: rgba(200, 216, 255, 0.18);
+  border-top-color: #eef3ff;
+  animation: bh-spin 0.9s linear infinite;
+}
+
+.bh-saved b {
+  display: none;
+  font-weight: inherit;
+}
+
+.bh-saved.saving b {
+  display: inline;
+}
+
+.bh-saved s {
+  text-decoration: none;
+  animation: bh-dot 1.2s infinite;
+}
+
+.bh-saved s:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.bh-saved s:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes bh-spin {
+  to {
+    transform: rotate(360deg);
   }
-  12%,
-  75% {
+}
+
+@keyframes bh-dot {
+  0%,
+  20% {
+    opacity: 0.15;
+  }
+  40%,
+  100% {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bh-saved {
     transform: none;
   }
-  100% {
-    opacity: 0;
+
+  .bh-saved.saving i,
+  .bh-saved s {
+    animation: none;
   }
 }
 
