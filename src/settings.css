@@ -225,6 +225,10 @@
   cursor: pointer;
 }
 
+.bh-action[hidden] {
+  display: none;
+}
+
 .bh-action:hover,
 .bh-action:focus-visible {
   background: rgba(255, 255, 255, 0.06);

@@ -86,7 +86,8 @@ export function createPointer({ camera, controls, element, settings, lookElement
 
   // --- Settings ---------------------------------------------------------------------
 
-  const group = settings.addGroup(settings.addTab('Touch', { touch: true }), 'Steer with');
+  const page = settings.addTab('Touch', { touch: true });
+  const group = settings.addGroup(page, 'Steer with');
   const choices = settings.addChoices(group, MODES, choose);
   const visible = settings.addSwitch(group, 'Visible', 'Show the joystick while you steer with it', (on) => {
     stickHidden = !on;
@@ -271,6 +272,8 @@ export function createPointer({ camera, controls, element, settings, lookElement
   }
 
   const noMenu = (event) => event.preventDefault(); // a long press would open the context menu
+  // Switching to another app may not blur the window, and fingers that were down then never lift here.
+  const onVisibility = () => document.hidden && onBlur();
 
   element.addEventListener('pointerdown', onPointerDown);
   element.addEventListener('pointermove', onPointerMove);
@@ -278,6 +281,7 @@ export function createPointer({ camera, controls, element, settings, lookElement
   element.addEventListener('pointercancel', onPointerUp);
   element.addEventListener('pointerleave', onPointerLeave);
   window.addEventListener('blur', onBlur);
+  document.addEventListener('visibilitychange', onVisibility);
   lookElement?.addEventListener('pointerdown', onLookDown);
   lookElement?.addEventListener('pointerup', onLookUp);
   lookElement?.addEventListener('pointercancel', onLookUp);
@@ -324,6 +328,9 @@ export function createPointer({ camera, controls, element, settings, lookElement
   }
 
   return {
+    // The Touch tab of the settings menu, which haptics.js adds its switch to.
+    page,
+
     // The touch mode in use: 'joystick', 'follow' or 'tilt'.
     get mode() {
       return mode;
@@ -368,6 +375,7 @@ export function createPointer({ camera, controls, element, settings, lookElement
       element.removeEventListener('pointercancel', onPointerUp);
       element.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
       lookElement?.removeEventListener('pointerdown', onLookDown);
       lookElement?.removeEventListener('pointerup', onLookUp);
       lookElement?.removeEventListener('pointercancel', onLookUp);

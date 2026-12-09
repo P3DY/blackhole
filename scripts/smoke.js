@@ -2,7 +2,8 @@
 // it with the keyboard for a while, pauses, retries, and fails on any page error or an empty canvas. Each tier is
 // driven on one of the Video tab's presets in turn (with the 30 fps cap on for Low), and the star fields have to
 // light the screen on every preset at every tier. Then it saves
-// a checkpoint, reloads, and checks the game carries on from exactly what was saved. It plays with `?profile`, and
+// a checkpoint, reloads, and checks the game carries on from exactly what was saved. Last, on an emulated touch
+// screen, it checks the web manifest and its icons, the pause when the page is hidden and the back button. It plays with `?profile`, and
 // prints how long each step of the frame took during the drive (see profile.js). Headless Chromium draws WebGL in
 // software, so `render` means little, but the game's own steps are timed for real.
 //
@@ -160,11 +161,95 @@ try {
     failed ||= errors.length > 0;
     await page.close();
   }
+
+  // Behaving like a phone app, on an emulated touch screen: the manifest and its icons load, the Game tab offers to
+  // add the game to the home screen, hiding the page pauses and a tap carries on, and the back button opens the menu and closes it without leaving the page.
+  {
+    const context = await browser.newContext({ viewport: { width: 412, height: 780 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    await page.goto(url);
+    await page.waitForFunction(() => window.blackHole?.renderer.info.render.frame > 10, null, { timeout: 60000 });
+
+    errors.push(...(await page.evaluate(checkManifest)));
+    if (!(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches))) errors.push("the touch screen wasn't emulated");
+    // Headless Chromium offers no install, so the Game tab's button says how to do it from the browser's menu.
+    const install = await page.evaluate(() => [...document.querySelectorAll('.bh-action')].find((button) => /home screen/.test(button.textContent))?.hidden);
+    if (install !== false) errors.push("the Game tab has no button to add the game to the home screen");
+
+    const shown = (selector) => page.evaluate((selector) => !document.querySelector(selector).hidden, selector);
+    const tap = async () => {
+      await page.touchscreen.tap(206, 600);
+      await page.waitForTimeout(300);
+    };
+    const hide = (hidden) =>
+      page.evaluate((hidden) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, hidden);
+
+    // Two taps leave two history entries for the back button to use up.
+    await tap();
+    await tap();
+    await page.waitForTimeout(500);
+    const awake = await page.evaluate(() => window.blackHole.debug.awake());
+
+    await hide(true);
+    await page.waitForTimeout(300);
+    await hide(false);
+    await page.waitForTimeout(300);
+    const note = await page.evaluate(() => document.querySelector('.bh-status small').textContent);
+    if (!(await shown('.bh-status'))) errors.push("hiding the page didn't pause");
+    else if (!note.includes('tap')) errors.push(`the pause doesn't say to tap: "${note}"`);
+    await tap();
+    if (await shown('.bh-status')) errors.push("a tap didn't carry on");
+
+    const address = page.url();
+    await page.evaluate(() => history.back());
+    await page.waitForTimeout(300);
+    if (!(await shown('.bh-panel'))) errors.push("back didn't open the menu");
+    await page.evaluate(() => history.back());
+    await page.waitForTimeout(300);
+    if (await shown('.bh-panel')) errors.push("back didn't close the menu");
+    const frames = () => page.evaluate(() => window.blackHole?.renderer.info.render.frame ?? -1);
+    const before = await frames();
+    await page.waitForTimeout(500);
+    if (page.url() !== address || (await frames()) <= before) errors.push('back left the game');
+
+    console.log(`phone: ${errors.length === 0 ? 'ok' : 'FAILED'} (wake lock ${awake ? 'held' : 'not held'})`);
+    for (const error of errors) console.log(`  ${error}`);
+    failed ||= errors.length > 0;
+    await context.close();
+  }
 } finally {
   await browser.close();
   await server.close();
 }
 process.exit(failed ? 1 : 0);
+
+// In the page: what's wrong with the web manifest, which a phone needs to install the game. It has to load, open
+// full-screen, and have PNG icons at 192 and 512 pixels, one of them maskable, that all load.
+async function checkManifest() {
+  const errors = [];
+  const link = document.querySelector('link[rel="manifest"]');
+  if (!link) return ['no web manifest'];
+  const response = await fetch(link.href);
+  if (!response.ok) return [`the web manifest didn't load (${response.status})`];
+  const manifest = await response.json();
+  if (manifest.display !== 'fullscreen') errors.push(`the manifest's display is ${manifest.display}`);
+  const icons = manifest.icons ?? [];
+  for (const size of ['192x192', '512x512']) if (!icons.some((icon) => icon.sizes === size)) errors.push(`no ${size} icon`);
+  if (!icons.some((icon) => icon.purpose?.includes('maskable'))) errors.push('no maskable icon');
+  for (const icon of icons) {
+    const image = await fetch(new URL(icon.src, response.url));
+    const type = image.headers.get('content-type');
+    if (!image.ok || type !== 'image/png') errors.push(`the icon ${icon.src} didn't load (${image.status}, ${type})`);
+  }
+  return errors;
+}
 
 // Each step's median, 95th and 99th percentile in milliseconds, and its share of the slowest 5% of frames.
 function printProfile(profile) {

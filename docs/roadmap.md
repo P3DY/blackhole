@@ -193,7 +193,7 @@ What would change this: **consoles**, which web games can't easily reach, or pro
 ### Builds
 
 - **PC (Steam).** Electron, for a consistent Chromium and WebGL 2 everywhere. Not Tauri: it uses the system's web view, which on Linux and the Steam Deck is WebKitGTK, whose WebGL is weak. Steam needs gamepads, and the Steam Deck is a good fit for a game played with one stick and a trigger. Steam Cloud needs the saves written somewhere it can sync, not only IndexedDB.
-- **Android.** Capacitor in the WebView or a Trusted Web Activity, with the manifest, back button, wake lock and haptics from improvements.md.
+- **Android.** Capacitor in the WebView or a Trusted Web Activity, with the manifest the web version already has, and the platform's own back-button event, keep-awake and haptics in place of the web's (see [improvements.md](improvements.md#phones-and-an-android-build)).
 - **iOS.** Capacitor in WKWebView; Safari supports WebGL 2 from iOS 15. Test on real iPhones, since its WebGL performance differs from Chrome's.
 - **Achievements** on Steam and Google Play from the goals in phase 2.
 

@@ -36,7 +36,7 @@ The [phone performance](improvements.md#phones) items for the GPU: a density uni
 
 ### M3 · Behaving like a phone app
 
-Status: Todo
+Status: Done
 
 From [Phones and an Android build](improvements.md#phones-and-an-android-build): a screen wake lock while playing, pausing on `visibilitychange` on every device, the back button opening and closing the pause menu, haptics with a switch in the Touch tab, and a web manifest with icons.
 

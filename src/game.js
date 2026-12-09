@@ -74,7 +74,10 @@ import { createHud } from './hud.js';
 import { createHints } from './hints.js';
 import { createPointer } from './pointer.js';
 import { createAudio } from './audio.js';
-import { createSettings, reducedMotion } from './settings.js';
+import { createSettings, reducedMotion, touchScreen } from './settings.js';
+import { createInstall } from './install.js';
+import { createHaptics } from './haptics.js';
+import { createWakeLock } from './wake.js';
 import { createGraphics } from './graphics.js';
 import { createSaves, fits } from './save.js';
 import { createProfiler } from './profile.js';
@@ -362,10 +365,14 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const isDown = (codes) => codes.some((code) => pressed.has(code));
   const axis = (positive, negative) => (isDown(positive) ? 1 : 0) - (isDown(negative) ? 1 : 0);
 
-  // Paused with P or Esc, and while the settings menu is open.
+  // Paused with P or Esc, and while the settings menu is open (which the back button opens on a phone). Hiding the
+  // page pauses too, on every device, so coming back to the game never throws you straight back in; on a touch
+  // screen a tap carries on.
   let paused = false;
-  // With a keyboard, switching to another window pauses too. Not on touch screens, which have no key to carry on.
-  const pauseOnBlur = !(window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  // With a keyboard, switching to another window pauses as well. Not with a finger as the main pointer: a phone's
+  // window can lose focus to the browser's own bars while you're still looking at the game.
+  const fingers = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const pauseOnBlur = !fingers;
   // Seconds R has been held while you're alive, or -1 when it isn't. Retrying mid-game takes a hold (RETRY_HOLD),
   // so a stray press doesn't throw the run away. Once you've been swallowed, a press does it.
   let retryHeld = -1;
@@ -398,15 +405,29 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     retryHeld = -1;
     if (pauseOnBlur && player.state === 'alive') paused = true;
   };
+  const onVisibility = () => {
+    if (!document.hidden) return;
+    pressed.clear();
+    retryHeld = -1;
+    if (player.state === 'alive') paused = true;
+  };
+  // A touch on the canvas carries on after a pause, since a touch screen may have no P or Esc to press.
+  const onTouch = (event) => {
+    if (event.pointerType === 'touch' && paused) paused = false;
+  };
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
+  document.addEventListener('visibilitychange', onVisibility);
+  renderer.domElement.addEventListener('pointerdown', onTouch);
 
   // The settings menu, where the HUD (the Game tab), the audio and then the touch controls add their tabs.
   const settings = createSettings();
 
   const hud = createHud({ settings, onRetry: retry, onStartOver: startOver });
+  // An Install button under Retry and Start over, since the browser's own way is buried in its menu.
+  const install = createInstall({ settings, page: hud.gamePage, touch: touchScreen() });
 
   const audio = createAudio({ camera, settings });
 
@@ -422,6 +443,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   });
 
   const pointer = createPointer({ camera, controls, element: renderer.domElement, settings, lookElement: hud.lookElement });
+
+  // On phones: a buzz in your hand for what happens near you (in the Touch tab), and the screen kept awake while
+  // you play, since steering by tilt never touches it.
+  const haptics = createHaptics({ settings, page: pointer.page });
+  const wakeLock = createWakeLock();
 
   const hints = createHints({ controls });
 
@@ -674,6 +700,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       if (victim.kind === 'core') stats.cores++;
       else stats.rivals++;
       audio.devour(victim.mass / eater.mass);
+      haptics.swallow(victim.mass / eater.mass);
       pending = victim;
     } else if (victim === player) {
       hud.showGameOver(eater, stats, checkpoint);
@@ -1124,6 +1151,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     resumed: resumed.then((done) => (done ? describe(snapshot()) : null)),
     // The Video tab's preset: `quality('low')` picks one as the menu would, `quality()` says which it is.
     quality: (key) => (key ? graphics.pick(key) : graphics.preset),
+    // Whether the screen's wake lock is held now.
+    awake: () => wakeLock.held,
   };
   function describe({ fields, cosmos, holes, disk, stats, visited, won }) {
     const sum = (bytes) => bytes.reduce((total, byte, i) => (total + byte * (i + 1)) % 1000003, 0);
@@ -1173,7 +1202,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         retryHeld += realDelta;
         if (retryHeld >= RETRY_HOLD || player.state !== 'alive') retry();
       }
-      hud.setStatus(stopped && !settings.isOpen, retryHeld > 0 ? retryHeld / RETRY_HOLD : 0);
+      hud.setStatus(stopped && !settings.isOpen, retryHeld > 0 ? retryHeld / RETRY_HOLD : 0, fingers);
       if (player.state === 'alive') stats.time += delta;
       profiler?.mark('start');
 
@@ -1295,7 +1324,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         uniforms.uOpacity.value = opacity;
         uniforms.uDashes.value = edible ? RINGS.dashes : 0;
       }
-      if (sideChange !== null) audio.sideChange(sideChange);
+      if (sideChange !== null) {
+        audio.sideChange(sideChange);
+        haptics.sideChange(sideChange);
+      }
       reachRing.visible = hint?.kind === 'lighter' && playing;
       if (reachRing.visible) {
         reachRing.position.copy(player.position);
@@ -1371,6 +1403,9 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       profiler?.mark('video');
       audio.update(realDelta, { player, danger, stars: absorbed.count[player.index], timeScale: stopped ? 0 : timeScale });
       profiler?.mark('audio');
+      haptics.update(frameDelta, danger);
+      wakeLock.hold(!stopped && player.state === 'alive');
+      profiler?.mark('phone');
     },
 
     render(delta) {
@@ -1384,7 +1419,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+      renderer.domElement.removeEventListener('pointerdown', onTouch);
       streamer.dispose();
+      haptics.dispose();
+      wakeLock.dispose();
+      install.dispose();
       pointer.dispose();
       audio.dispose();
       graphics.dispose();

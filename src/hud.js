@@ -306,6 +306,9 @@ export function createHud({ settings, onRetry, onStartOver }) {
   ];
 
   const hud = {
+    // The Game tab of the settings menu, where install.js adds its button.
+    gamePage: page,
+
     // Holding a touch on the mass readout is the look key on touch screens (see pointer.js).
     lookElement: $('.bh-readout'),
 
@@ -410,15 +413,15 @@ export function createHud({ settings, onRetry, onStartOver }) {
     },
 
     // A line in the middle of the screen while the game is paused, or while R is held to retry (`hold`, 0–1, how
-    // long it's been held). Neither: hidden.
-    setStatus(paused, hold) {
+    // long it's been held). Neither: hidden. With `fingers` (a touch screen first), a tap carries on.
+    setStatus(paused, hold, fingers = false) {
       const show = paused || hold > 0;
       if (status.hidden === show) status.hidden = !show;
       if (!show) return;
       const title = hold > 0 ? 'Retry' : 'Paused';
       if (statusTitle.textContent !== title) {
         statusTitle.textContent = title;
-        statusNote.textContent = hold > 0 ? 'keep holding R' : 'P or Esc to carry on';
+        statusNote.textContent = hold > 0 ? 'keep holding R' : fingers ? 'tap to carry on' : 'P or Esc to carry on';
       }
       statusBar.style.width = `${(Math.min(hold, 1) * 100).toFixed(0)}%`;
     },
