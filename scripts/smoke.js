@@ -2,7 +2,8 @@
 // it with the keyboard for a while, pauses, retries, and fails on any page error or an empty canvas. Each tier is
 // driven on one of the Video tab's presets in turn (with the 30 fps cap on for Low), and the star fields have to
 // light the screen on every preset at every tier. Then it saves
-// a checkpoint, reloads, and checks the game carries on from exactly what was saved. Last, on an emulated touch
+// a checkpoint, reloads, and checks the game carries on from exactly what was saved, then does the same for what
+// hiding the page stores. Last, on an emulated touch
 // screen, it checks the web manifest and its icons, the pause when the page is hidden and the back button. It plays with `?profile`, and
 // prints how long each step of the frame took during the drive (see profile.js). Headless Chromium draws WebGL in
 // software, so `render` means little, but the game's own steps are timed for real.
@@ -156,7 +157,33 @@ try {
     const back = await page.evaluate(() => window.blackHole.debug.resumed);
     errors.push(...compare(saved, back));
 
-    console.log(`reload: ${errors.length === 0 ? 'ok' : 'FAILED'} (${saved.stats.stars} stars eaten, ${saved.disk[0]} in disks)`);
+    // Hiding the page stores where you are, and the next visit carries on from there rather than the checkpoint.
+    // Long enough in game time (which runs slow headless) for leave() to store it, CHECKPOINT.leaveGap being 2 s, and
+    // at a moment when it's safe, since it stores nothing otherwise.
+    await page.keyboard.down('KeyD');
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction((time) => window.blackHole.debug.safe().time > time + 3, saved.stats.time, { timeout: 30000 });
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('KeyD');
+    await page
+      .waitForFunction(() => window.blackHole.debug.safe().leavable, null, { timeout: 30000 })
+      .catch(() => errors.push('it never became safe to store where you are'));
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const left = await page.evaluate(() => window.blackHole.debug.left());
+    if (!left) errors.push('hiding the page stored nothing');
+    else if (left.stats.time < saved.stats.time + 2) errors.push(`hiding the page stored the game at ${left.stats.time} s, not after ${saved.stats.time} s`);
+    await page.reload();
+    await started();
+    if (left) errors.push(...compare(left, await page.evaluate(() => window.blackHole.debug.resumed)));
+
+    console.log(
+      `reload: ${errors.length === 0 ? 'ok' : 'FAILED'} (${saved.stats.stars} stars eaten, ${saved.disk[0]} in disks; ` +
+        `${left?.stats.stars ?? '?'} and ${left?.disk[0] ?? '?'} when the page was hidden)`,
+    );
     for (const error of errors) console.log(`  ${error}`);
     failed ||= errors.length > 0;
     await page.close();

@@ -42,10 +42,13 @@ const formatTrip = (seconds) => (seconds < 60 ? `${seconds} s` : `${seconds / 60
 // A black hole's name in a sentence: "the Triangulum core", but "Sagittarius A*" or "Sköll". Works on a
 // checkpoint too, which keeps the name and article of what you swallowed.
 const called = ({ name, article }) => (article ? `the ${name}` : name);
+// What a checkpoint goes back to: just after what you swallowed, or where you left off when you last closed or hid
+// the page (kind 'left', see leave() in game.js).
+const since = (checkpoint) => (checkpoint.kind === 'left' ? 'where you left off' : `just after you swallowed ${called(checkpoint)}`);
 
 // The DOM layer over the canvas, kept quiet during play: your mass and feeding rate, a danger vignette, arrows
 // at the screen edge toward nearby black holes that are off screen, a compass toward the next place to feed once
-// you're starving, a brief note when a checkpoint is saved, and the name of where you are when you first get there.
+// you're starving, a brief note when a checkpoint is saved (a small black hole whose ring spins while it's stored), and the name of where you are when you first get there.
 // Names and distances wait for the look key. Everything else waits for the end-of-game card.
 //
 // It also adds the Game tab to `settings` (the menu): retry from the last checkpoint, or start over.
@@ -62,7 +65,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
     <div class="bh-readout">
       <div class="bh-mass"></div>
       <div class="bh-meter"><span></span></div>
-      <div class="bh-saved"></div>
+      <div class="bh-saved"><i></i><span></span><b><s>.</s><s>.</s><s>.</s></b></div>
     </div>`;
 
   // Its own element, so it can sit above the hints.
@@ -83,11 +86,35 @@ export function createHud({ settings, onRetry, onStartOver }) {
   const mass = $('.bh-mass');
   const meter = $('.bh-meter span');
   const saved = $('.bh-saved');
+  const savedText = $('.bh-saved span');
   const status = $('.bh-status');
   const statusTitle = $('.bh-status span');
   const statusNote = $('.bh-status small');
   const statusBar = $('.bh-status i');
-  saved.addEventListener('animationend', () => saved.classList.remove('show'));
+
+  // The note under the meter when something is saved: a small black hole beside a few words. While a save is being
+  // stored (`stored`, a promise), its ring spins and the words say "Saving…"; once it's stored (and it has shown
+  // for long enough to read), the ring closes and the words become `text`. Then it fades. Real time, so it runs on
+  // while paused.
+  const SAVING_AT_LEAST = 1200; // ms
+  const NOTE_HOLD = 3000; // ms
+  let noteTimer = 0;
+  let notes = 0; // so a save that settles after a newer note doesn't touch it
+  function note(text, stored = null) {
+    const id = ++notes;
+    clearTimeout(noteTimer);
+    const settle = () => {
+      if (id !== notes) return;
+      saved.classList.remove('saving');
+      savedText.textContent = text;
+      noteTimer = setTimeout(() => saved.classList.remove('show'), NOTE_HOLD);
+    };
+    saved.classList.add('show');
+    if (!stored) return settle();
+    saved.classList.add('saving');
+    savedText.textContent = 'Saving';
+    Promise.all([stored, new Promise((resolve) => setTimeout(resolve, SAVING_AT_LEAST))]).then(settle);
+  }
 
   // Place names wait their turn, so a new scale and the structure you're entering don't talk over each other.
   const place = $('.bh-place');
@@ -364,7 +391,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
         eater.kind === 'core'
           ? `You crossed the event horizon of ${called(eater)}. It now weighs ${formatMass(eater.mass)}.`
           : `${eater.name} swallowed you. It now weighs ${formatMass(eater.mass)}.`;
-      if (checkpoint) body += ` Retry from just after you swallowed ${called(checkpoint)}.`;
+      if (checkpoint) body += ` Retry from ${since(checkpoint)}.`;
       const actions = checkpoint
         ? [
             ['Retry (R)', onRetry],
@@ -386,18 +413,21 @@ export function createHud({ settings, onRetry, onStartOver }) {
     // the stats then), or null for the start.
     setCheckpoint(checkpoint) {
       retry.note.textContent = checkpoint
-        ? `To just after you swallowed ${called(checkpoint)}, at ${formatTime(checkpoint.stats.time)}.`
+        ? `To ${since(checkpoint)}, at ${formatTime(checkpoint.stats.time)}.`
         : 'From the start. Swallow a core or a rival to save a checkpoint.';
       startOver.note.textContent = checkpoint ? 'Back to the beginning. Your checkpoint is lost.' : 'Back to the beginning.';
     },
 
-    // A checkpoint has just been saved (or, with another `label`, picked up again after a reload): say so, briefly.
-    noteCheckpoint(checkpoint, label = 'Checkpoint') {
+    // A checkpoint has just been saved, and is being stored (`stored`, a promise), or with another `label` was
+    // picked up again after a reload: say so, briefly.
+    noteCheckpoint(checkpoint, label = 'Checkpoint', stored = null) {
       hud.setCheckpoint(checkpoint);
-      saved.textContent = `${label} · ${checkpoint.name}`;
-      saved.classList.remove('show');
-      void saved.offsetWidth; // restart the animation if the last note is still showing
-      saved.classList.add('show');
+      note(checkpoint.kind === 'left' ? label : `${label} · ${checkpoint.name}`, stored);
+    },
+
+    // Where you were was stored as you left the page (see leave() in game.js), and you've come back to it.
+    noteSaved() {
+      note('Saved');
     },
 
     // You've reached somewhere new: a galaxy or structure by name, or (`scale`) a new scale of things.
@@ -432,6 +462,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
 
     dispose() {
       clearTimeout(sure);
+      clearTimeout(noteTimer);
       window.removeEventListener('resize', measure);
       root.remove();
       overlay.remove();

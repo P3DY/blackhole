@@ -8,7 +8,7 @@
 import { STORAGE } from './config.js';
 
 // Bump this when a checkpoint's shape changes, so older saves are ignored rather than half restored.
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 const DB_NAME = STORAGE;
 const STORE = 'saves';

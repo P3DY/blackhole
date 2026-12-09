@@ -294,6 +294,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // Each core or rival you swallow saves a checkpoint, once it's safe, and retry() goes back to the last one.
   let checkpoint = null;
   let pending = null; // what you swallowed, while its checkpoint waits for a safe moment
+  let safe = false; // whether it was safe to save a checkpoint in the last frame
+  let leavable = false; // whether it was safe enough to store where you are on leaving (see leave())
+  let leftUnseen = false; // whether leave() stored where you are while the page was hidden, and you haven't been told
+  let storedAt = -Infinity; // the game time (stats.time) of what was last stored for the next visit
   const retired = []; // rivals swallowed this frame, whose slots are freed once nothing can need them
   const visited = new Set(); // the galaxies and structures whose names you've been shown this run
   // Hints can slow the game right down. Everything but the hints and the sound runs on the scaled time.
@@ -406,11 +410,19 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     if (pauseOnBlur && player.state === 'alive') paused = true;
   };
   const onVisibility = () => {
-    if (!document.hidden) return;
+    if (!document.hidden) {
+      // Back to a game that stored where you were as you left: say it was kept.
+      if (leftUnseen) hud.noteSaved();
+      leftUnseen = false;
+      return;
+    }
     pressed.clear();
     retryHeld = -1;
     if (player.state === 'alive') paused = true;
+    leave();
   };
+  // Closing the page, or the browser putting it away, after it was hidden (or without hiding it first).
+  const onPageHide = () => leave();
   // A touch on the canvas carries on after a pause, since a touch screen may have no P or Esc to press.
   const onTouch = (event) => {
     if (event.pointerType === 'touch' && paused) paused = false;
@@ -420,6 +432,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', onPageHide);
   renderer.domElement.addEventListener('pointerdown', onTouch);
 
   // The settings menu, where the HUD (the Game tab), the audio and then the touch controls add their tabs.
@@ -454,6 +467,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // The last checkpoint is kept across reloads too, and the game picks up from it when it starts.
   const saves = createSaves();
   let resumable = true; // whether the one a previous visit left may still be picked up (see `resumed`)
+  let loaded = false; // whether that's settled, so storing another can't overwrite it before it's read
+  let left = null; // what leave() last stored, for the smoke test
 
   // --- Game state ---------------------------------------------------------------
 
@@ -469,6 +484,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   function startOver() {
     checkpoint = null;
     resumable = false;
+    storedAt = -Infinity;
     saves.clear();
     hud.setCheckpoint(null);
     reset();
@@ -594,8 +610,26 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     pending = null;
     resumable = false;
     checkpoint = { name: victim.name, article: victim.article, kind: victim.kind, ...snapshot() };
-    hud.noteCheckpoint(checkpoint);
-    return saves.store(checkpoint, UNIVERSE_SEED);
+    storedAt = stats.time;
+    const stored = saves.store(checkpoint, UNIVERSE_SEED);
+    hud.noteCheckpoint(checkpoint, 'Checkpoint', stored);
+    return stored;
+  }
+
+  // As the page is hidden or closed: stores where you are for the next visit, so closing the tab (or a phone
+  // putting it away) doesn't take you back to the last thing you swallowed. You're usually eating a galaxy when
+  // you leave, well inside a checkpoint's safe distance from its core, so this asks for less: nothing heavier
+  // within CHECKPOINT.leaveSafe of its danger radii, no rival hunting you, and you not falling. A game put back
+  // here starts paused (see restore()). Only once the last visit's save has been read, and not again within
+  // CHECKPOINT.leaveGap seconds of game time of the last one stored, which also keeps hiding and then closing the
+  // page from storing it twice. Retry in this visit still goes back to the last checkpoint; the next visit
+  // carries on from this.
+  function leave() {
+    if (!loaded || !leavable || player.state !== 'alive' || Math.abs(stats.time - storedAt) < CHECKPOINT.leaveGap) return null;
+    storedAt = stats.time;
+    left = { name: null, article: false, kind: 'left', ...snapshot() };
+    leftUnseen = true;
+    return saves.store(left, UNIVERSE_SEED);
   }
 
   // Everything as it was at `saved`, a checkpoint.
@@ -652,6 +686,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     for (const key of saved.visited ?? []) visited.add(key);
     won = saved.won;
     resume(saved.view, saved.cameraScale);
+    // Where you left off can be near something heavier, so it waits for you, as it was when you left.
+    if (saved.kind === 'left') paused = true;
   }
 
   // What starting and retrying share: the camera goes to you, `view` (camera minus target) at `scale` (the
@@ -659,6 +695,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // A checkpoint still waiting to be saved is dropped, since what you swallowed is back.
   function resume(view, scale) {
     pending = null;
+    safe = false;
+    leavable = false;
     retired.length = 0;
     controls.target.copy(player.position);
     camera.position.copy(player.position).add(view);
@@ -1124,6 +1162,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // the game is thrown away. Resolves once that's settled, with whether it was restored.
   let disposed = false;
   const resumed = (PLAYTEST && askedTier() > 0 ? Promise.resolve(null) : saves.load()).then((saved) => {
+    loaded = true;
     if (!saved || disposed || !resumable || pending) return false;
     if (!fits(saved, { seed: UNIVERSE_SEED, counts: openingFields.map((field) => field.count) })) {
       saves.clear();
@@ -1138,6 +1177,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       return false;
     }
     checkpoint = saved.checkpoint;
+    storedAt = stats.time;
     hud.noteCheckpoint(checkpoint, 'Carrying on');
     return true;
   });
@@ -1148,6 +1188,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const debug = PLAYTEST && {
     profiler,
     save: () => saveCheckpoint({ name: 'a test', article: false, kind: 'core' }).then(() => describe(checkpoint)),
+    // What leave() stored as the page was last hidden, once it's stored, or null if it stored nothing.
+    left: () => (left ? saves.load().then(() => describe(left)) : Promise.resolve(null)),
+    // Whether a checkpoint could be saved now, and where you are stored on leaving, and the game time.
+    safe: () => ({ safe, leavable, loaded, time: stats.time }),
     resumed: resumed.then((done) => (done ? describe(snapshot()) : null)),
     // The Video tab's preset: `quality('low')` picks one as the menu would, `quality()` says which it is.
     quality: (key) => (key ? graphics.pick(key) : graphics.preset),
@@ -1342,14 +1386,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       }
 
       // A checkpoint for what you last swallowed, once nothing heavier is close and nothing is hunting you.
-      if (
-        pending &&
-        playing &&
-        danger < 1 / CHECKPOINT.safe ** 2 &&
-        !roamers.some((hole) => hole.kind === 'rival' && hole.state === 'alive' && hole.ai.mode === 'hunt')
-      ) {
-        saveCheckpoint(pending);
-      }
+      // Leaving stores where you are by a looser rule, since the next visit starts paused (see leave()).
+      const hunted = roamers.some((hole) => hole.kind === 'rival' && hole.state === 'alive' && hole.ai.mode === 'hunt');
+      safe = playing && !hunted && danger < 1 / CHECKPOINT.safe ** 2;
+      leavable = playing && !hunted && danger < 1 / CHECKPOINT.leaveSafe ** 2;
+      if (pending && safe) saveCheckpoint(pending);
       profiler?.mark('rings');
 
       // --- Camera: follow, and zoom out as you grow (keeping the user's orbit and zoom) ---
@@ -1420,6 +1461,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
       renderer.domElement.removeEventListener('pointerdown', onTouch);
       streamer.dispose();
       haptics.dispose();

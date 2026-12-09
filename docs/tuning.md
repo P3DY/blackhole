@@ -106,10 +106,12 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 
 | Constant | Default | Effect |
 |----------|--------:|--------|
-| `CHECKPOINT` | safe 8 | Each core or rival you swallow saves a checkpoint once nothing heavier is within `safe` of its danger radii, and no rival is hunting you. |
+| `CHECKPOINT` | safe 8, leaveSafe 2, leaveGap 2 | Each core or rival you swallow saves a checkpoint once nothing heavier is within `safe` of its danger radii, and no rival is hunting you. Hiding or closing the page stores where you are for the next visit if nothing heavier is within `leaveSafe` of its danger radii and no rival is hunting you, unless something was stored less than `leaveGap` seconds of game time ago. |
 
 - **Lower `safe` and a retry can start you too close.** Retrying puts you back at full speed, with no slowed moment to warn you (you've already seen it). At 8 danger radii you have room to turn away even if you were boosting straight at it (see [Hints](#hints) for the distances).
 - Raise it and checkpoints wait longer, so one might not be saved before you're swallowed. While you're feeding beside a heavier core, a checkpoint can't be saved until you leave it.
+- **`leaveSafe` is low because the next visit starts paused.** It has to be under about 8 to work while you're eating a galaxy (at `safe`'s 8, nothing is stored anywhere inside about 0.9 of a tier-4 galaxy's radius, with its core 50× your mass). At 2 you're put back with a quarter of your thrust's worth of pull on you at most, and time to choose a way out. Much lower and a retry from there, which also starts paused, puts you where escaping is a matter of luck.
+- **`leaveGap`** only stops a save from being stored twice for nothing: hiding then closing the page, or switching away just after a checkpoint. Saving takes a few milliseconds, so it can be short, but it must stay above the time a reload takes in the smoke test's first pass (which saves, then reloads at once), or the save on leaving would replace the checkpoint it compares.
 
 ## Accretion and effects
 
