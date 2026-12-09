@@ -47,7 +47,18 @@ loadOpening().then((opening) => {
 
   // For poking at from the console while developing (renderer.info, the scene's fields, the camera), and for the
   // smoke test (`debug`, see game.js). Also in a pull request's preview (see PLAYTEST in config.js).
-  if (PLAYTEST) window.blackHole = { renderer, camera, scene: game.scene, debug: game.debug };
+  // With `?profile`, `blackHole.profile` sums up how long each step of the frame took (see profile.js).
+  if (PLAYTEST) {
+    window.blackHole = {
+      renderer,
+      camera,
+      scene: game.scene,
+      debug: game.debug,
+      get profile() {
+        return game.debug.profiler?.summary() ?? 'Add ?profile to the address to time the frame.';
+      },
+    };
+  }
 
   let elapsed = 0;
   let lastTime = performance.now();
