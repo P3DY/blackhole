@@ -18,7 +18,7 @@ Every milestone also has to pass lint, the unit tests, the build and the smoke t
 
 ### M1 · A dev profiler
 
-Status: Todo
+Status: Done
 
 The tooling item in [improvements.md](improvements.md#tooling), so every later milestone can show what it costs.
 

@@ -77,6 +77,7 @@ import { createAudio } from './audio.js';
 import { createSettings, reducedMotion } from './settings.js';
 import { createGraphics } from './graphics.js';
 import { createSaves, fits } from './save.js';
+import { createProfiler } from './profile.js';
 import { TAU, createStarfield, disposeObject } from './utils.js';
 
 const { clamp, damp, smoothstep } = THREE.MathUtils;
@@ -485,6 +486,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // For development and previews: `?tier=N` in the address starts you weighing what tier N expects, just inside one of ring N's
   // cells (see cosmos.js), so the universe far from the start can be tried out. Returns that cell, or null.
   const askedTier = () => Number(new URLSearchParams(window.location.search).get('tier'));
+
+  // For development and previews: `?profile` in the address times each step of the frame (see profile.js), for
+  // `blackHole.profile` in the console. Without it there's no profiler, and nothing is timed. Paused frames
+  // aren't counted.
+  const profiler = PLAYTEST && new URLSearchParams(window.location.search).has('profile') ? createProfiler() : null;
+  let frameStopped = false;
   function startAtTier() {
     const tier = askedTier();
     if (!(tier > 0)) return null;
@@ -1085,6 +1092,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // sums a checkpoint up in JSON, and `resumed` resolves with that of the game straight after it picked up the
   // last visit's checkpoint (before a frame has passed), or null if it didn't.
   const debug = PLAYTEST && {
+    profiler,
     save: () => saveCheckpoint({ name: 'a test', article: false, kind: 'core' }).then(() => describe(checkpoint)),
     resumed: resumed.then((done) => (done ? describe(snapshot()) : null)),
   };
@@ -1118,9 +1126,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     debug,
 
     update(elapsed, realDelta) {
+      profiler?.start();
       fitToRenderer();
       // Paused, the world stands still (game time doesn't pass), but the camera can still be turned.
       const stopped = paused || settings.isOpen;
+      frameStopped = stopped;
       const frameDelta = stopped ? 0 : realDelta;
       const delta = frameDelta * timeScale;
       timeLost += realDelta - delta;
@@ -1131,6 +1141,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       }
       hud.setStatus(stopped && !settings.isOpen, retryHeld > 0 ? retryHeld / RETRY_HOLD : 0);
       if (player.state === 'alive') stats.time += delta;
+      profiler?.mark('start');
 
       // Sizes ease toward what the mass calls for; falling black holes shrink as they near their eater.
       for (const hole of holes) {
@@ -1149,6 +1160,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       // Swallowed rivals give up their slots, unless you're gone: the camera follows whatever ate you, which
       // might be one of them.
       for (const rival of retired.splice(0)) if (player.state !== 'gone' && slots[rival.index] === rival) removeHole(rival);
+      profiler?.mark('ai');
 
       // The universe around you (or whatever swallowed you): cells come and go, rivals left behind are let go,
       // and every field fades as it's outgrown.
@@ -1156,6 +1168,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       const tier = viewTier();
       streamer.update(anchor.position, tier, stats.time);
       letGoOfRivals(anchor, tier);
+      profiler?.mark('stream');
 
       for (const field of fields) {
         field.angle += field.spinRate * delta;
@@ -1172,10 +1185,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
           compassDue = COMPASS.every;
         }
       }
+      profiler?.mark('fields');
 
       warpers.length = 0;
       for (const hole of roamers) if (hole.state === 'alive' && warpers.length < MAX_WARPS) warpers.push(hole);
       captureNearby();
+      profiler?.mark('capture');
 
       // Feeding: rivals keep only part of what they swallow.
       const absorbed = disk.update(delta, slots);
@@ -1185,17 +1200,19 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         hole.feedRate = damp(hole.feedRate, mass / Math.max(delta, 1e-4), 3, delta);
         const roaming = hole.state === 'alive' && hole.kind !== 'core';
         hole.appetite = roaming ? clamp(hole.feedRate / hole.mass / FULL_FEED, 0, 1) : 0;
-        if (roaming) jets.emit(hole, delta);
       }
       if (player.state !== 'alive' || player.appetite > COMPASS.fed) hunger = 0;
       else if (player.appetite < COMPASS.hungry) hunger += delta;
-      jets.update(delta);
       if (player.state === 'alive') {
         // Hawking radiation, plus the cost of boosting.
         player.mass *= Math.exp(-(HAWKING + (player.boosting ? BOOST_COST : 0)) * delta);
         stats.stars += absorbed.count[player.index];
         stats.peakMass = Math.max(stats.peakMass, player.mass);
       }
+      profiler?.mark('disk');
+      for (const hole of holes) if (hole.state === 'alive' && hole.kind !== 'core') jets.emit(hole, delta);
+      jets.update(delta);
+      profiler?.mark('jets');
 
       // Who outweighs whom, and how close you are to anything heavier. Photon rings take on the tint of their
       // side of you, and near you each black hole gets a ring: red at the danger radius of anything heavier,
@@ -1267,6 +1284,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       ) {
         saveCheckpoint(pending);
       }
+      profiler?.mark('rings');
 
       // --- Camera: follow, and zoom out as you grow (keeping the user's orbit and zoom) ---
       const focus = player.state === 'gone' ? survivorOf(player) : player;
@@ -1306,18 +1324,25 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         addLens(hole.position, hole.size, brightness, hole.tint);
       }
       writeLenses();
+      profiler?.mark('camera');
 
       if (player.state !== 'alive') danger = 0;
       const look = isDown(KEYS.look) || pointer.looking;
       lookHeld = look ? lookHeld + realDelta : 0;
       hud.update({ camera, player, holes, danger, compass: compassShown(), starving: hunger >= COMPASS.starve, look });
+      profiler?.mark('hud');
       timeScale = hints.update(frameDelta, { camera, player, holes, touch: pointer.mode });
+      profiler?.mark('hints');
       graphics.update();
+      profiler?.mark('video');
       audio.update(realDelta, { player, danger, stars: absorbed.count[player.index], timeScale: stopped ? 0 : timeScale });
+      profiler?.mark('audio');
     },
 
     render(delta) {
       composer.render(delta);
+      profiler?.mark('render');
+      profiler?.end(!frameStopped);
     },
 
     dispose() {
