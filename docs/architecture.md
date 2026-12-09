@@ -23,10 +23,11 @@ main.js ──► opening.js ──► builder.js   loadOpening: the opening's f
                       ├─► hud.js ──► hud.css
                       ├─► hints.js ──► hints.css   createHints (control lessons, slowed moments)
                       ├─► save.js          createSaves (the last checkpoint in IndexedDB), fits
+                      ├─► profile.js       createProfiler (with ?profile in a playtest build)
                       └─► utils.js         mulberry32, seedOf, createStarfield, disposeObject
 ```
 
-- **`main.js`** is the host. It creates the `WebGLRenderer`, the `PerspectiveCamera` (60° fov, near 0.1 and far 5000 to start, which the game scales as you grow; see [The frame](#the-frame)) and `OrbitControls` with damping. It waits for `loadOpening()` (see [Startup](#startup)), calls `createGame()` with the result and runs the loop, clamping each frame's delta to 0–0.1 s: a backgrounded tab doesn't jump forward, and the first frame, whose timestamp can come before the start time, doesn't run backward. In development it puts `{ renderer, camera, scene, debug }` on `window.blackHole` for poking at from the console. `debug` is for the smoke test (see [Checkpoints](#checkpoints)).
+- **`main.js`** is the host. It creates the `WebGLRenderer`, the `PerspectiveCamera` (60° fov, near 0.1 and far 5000 to start, which the game scales as you grow; see [The frame](#the-frame)) and `OrbitControls` with damping. It waits for `loadOpening()` (see [Startup](#startup)), calls `createGame()` with the result and runs the loop, clamping each frame's delta to 0–0.1 s: a backgrounded tab doesn't jump forward, and the first frame, whose timestamp can come before the start time, doesn't run backward. In a playtest build (development, or a pull request's preview) it puts `{ renderer, camera, scene, debug, profile }` on `window.blackHole` for poking at from the console. `debug` is for the smoke test (see [Checkpoints](#checkpoints)), and `profile` for [Profiling](#profiling).
 - **`game.js`** holds `createGame({ renderer, camera, controls })`, a closure that owns all game state. It returns `{ scene, update, render, dispose }`, and `debug` in development. The rival AI, capture, movement and camera code live in it because they share that state.
 - Every other module is a factory or a set of pure helpers with no game state of its own. The factories keep only the state of what they make: the disk and jet pools, and the streamer's records of the cells around you (see [The endless universe](#the-endless-universe)).
 
@@ -112,6 +113,8 @@ Past the opening, the universe is made on demand by three modules. `cosmos.js` s
 13. **HUD, hints and audio.** Updates the mass readout, the feeding meter, the edge arrows and their labels, the compass and the vignette. The HUD is also told whether you're starving (`hunger`, the game seconds your appetite has stayed under `COMPASS.hungry`, has reached `COMPASS.starve`; it's counted in step 9 and starts again once your appetite tops `COMPASS.fed`) and whether the look key is held (Tab in `KEYS.look`, or `pointer.looking`). `lookHeld` counts how long the key has been held in real seconds, for the map that's planned to take over from a longer hold. `hints.update()` advances the lessons and any slowed moment and returns the time scale for the next frame. Then the audio layers get the danger, your feeding rate, speed and mass, the stars you absorbed this frame, and the time scale. See [Audio](#audio-audiojs).
 
 `render(delta)` then calls `composer.render()`.
+
+With `?profile`, each of these steps is timed (see [Profiling](#profiling)).
 
 ## Rendering pipeline
 
@@ -203,6 +206,30 @@ RenderPass ──► lens ShaderPass ──► UnrealBloomPass ──► OutputP
 - **GPU cost** is dominated by fill rate: additive points, plus bloom and lensing at full resolution. The Video tab (`graphics.js`) sets the pixel ratio: up to 2, 1.5 (the default on touch screens, 44% fewer pixels than 2) or 1, and can turn bloom off. It sets it again when the screen's density changes. There's no MSAA, since everything is drawn into the composer's buffers, which don't use it.
 - **Audio** runs on its own thread, and on a phone it breaks up as soon as that thread misses a deadline, which a busy frame makes more likely. So only the chosen feeding sound runs, every effect is disconnected once it's over, and phones get a bigger buffer (see [Audio](#audio-audiojs)). The live reverb's impulse is 3 s: at 4 s it was about a third of the graph's work, and cutting it saved about a fifth of the total, at the cost of a shorter tail. A mono reverb (`channelCount: 1`) measured slower in Chrome, not faster.
 - **Main-thread stalls during play** used to come from one-off work, which now happens before you play. The audio's slow part is built while the page is idle, and the shaders are compiled at load (see [Startup](#startup)). With the CPU throttled 4×, the first key press now takes about 60 ms, down from 0.9 s, and finishing the music's render takes about 60 ms, down from 0.4 s.
+
+### Profiling
+
+In a playtest build, `?profile` in the address (`?profile&tier=10`, say) makes a profiler (`profile.js`) that times each step of the frame with `performance.now()` and keeps the last 4,096 frames that weren't paused. Without it there's no profiler, and the marks in `update()` (`profiler?.mark(…)`) do nothing. `blackHole.profile` in the console sums them up, a step to a row (`console.table(blackHole.profile)` reads best): the median, 95th and 99th percentiles in milliseconds, and `slow`, the step's share of the slowest 5% of frames. `blackHole.debug.profiler.reset()` starts again, after a warm-up say.
+
+| Step | What it times |
+|------|---------------|
+| `start` | following the renderer's size (`fitToRenderer()`), the retry key, the pause status |
+| `ai` | steps 1–5: sizes, steering, the rivals thinking, movement and gravity, sinking, letting go of swallowed rivals |
+| `stream` | step 6: the streamer, and letting go of rivals left behind |
+| `fields` | step 7: rotating and fading the fields, place names, choosing the compass |
+| `capture` | step 8 |
+| `disk` | step 9's disk update and feeding, the drain and the stats |
+| `jets` | step 9's jets: emitting and moving them |
+| `rings` | step 10 |
+| `camera` | steps 11 and 12: the camera and the uniforms, lenses included |
+| `hud` | the HUD |
+| `hints` | the hints |
+| `video` | the Video tab's resolution scaler (`graphics.update()`), which resizes everything when it changes the pixel ratio |
+| `audio` | the audio |
+| `render` | `render()`: drawing, as far as the CPU sees it. The GPU's work mostly isn't in it |
+| `total` | the whole frame, `update()` and `render()` |
+
+`npm run smoke` plays each tier with `?profile` and prints this table for the 10 s it drives, with the Video tab's adapting off (drawn in software, every frame is slow, so it would keep resizing). Those runs are in software WebGL, so `render` means little there, but the rest is the game's own JavaScript, timed for real. Chromium rounds `performance.now()` to 0.1 ms on a page that isn't cross-origin isolated, so small steps' medians read 0 or 0.1: compare their 95th percentiles and their share of the slow frames, or throttle the CPU (`Emulation.setCPUThrottlingRate` through a CDP session, see [How it was measured](improvements.md#how-it-was-measured)) to spread them out.
 
 ## HUD (`hud.js`)
 

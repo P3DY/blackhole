@@ -99,6 +99,7 @@ src/
   hud.js / hud.css  DOM overlay: mass readout, edge arrows, compass and labels, vignette, checkpoint note, end card, Game tab
   hints.js / .css   control lessons as looping gestures, and the slowed moments that explain weight
   save.js           keeps the last checkpoint in IndexedDB, so a reload carries on from it
+  profile.js        times each step of the frame with ?profile in a playtest build
   style.css         page base styles
   utils.js          seeded random and seed mixing, backdrop starfield, GPU disposal helper
 test/               Vitest unit tests: balance rules, the spatial grid, bit-packing, the disk pool, the cells, saves
@@ -125,7 +126,7 @@ The Check workflow runs all three, and the build, on every pull request, and kee
 
 ## Deploying
 
-Once the Check workflow passes on `main`, the Deploy workflow publishes it to GitHub Pages, together with a playable preview of each open pull request at `pr-N/`. A preview is a playtest build: `?tier=N` works there, and it keeps its own saves and settings, apart from the published game's.
+Once the Check workflow passes on `main`, the Deploy workflow publishes it to GitHub Pages, together with a playable preview of each open pull request at `pr-N/`. A preview is a playtest build: `?tier=N` and `?profile` work there (see [Profiling](docs/architecture.md#profiling)), and it keeps its own saves and settings, apart from the published game's.
 
 `npm run build` writes a static site to `dist/`. Because `base` is `'./'`, every asset path is relative, so you can upload the folder anywhere: GitHub Pages, Netlify, an itch.io HTML5 upload (zip the contents of `dist/`), or any static host. Don't open `dist/index.html` straight from disk, because browsers block ES modules on `file://`. Use `npm run preview` or a static server instead.
 
