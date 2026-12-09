@@ -128,6 +128,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     uTime: { value: 0 },
     uWarps: { value: Array.from({ length: MAX_WARPS }, () => new THREE.Vector4()) },
     uWarpCount: { value: 0 },
+    uDensity: { value: 1 }, // the share of stars drawn (the Video tab's preset)
   };
   const fieldMaterial = () =>
     new THREE.ShaderMaterial({
@@ -319,6 +320,23 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
   const bloomPass = new UnrealBloomPass(drawSize.clone(), 0.75, 0.4, 0.55);
   composer.addPass(bloomPass);
+  // The bloom can run at a share of the draw size (the Video tab's preset). Each halving blurs one mip fewer, and
+  // each mip takes the weight of the one a level wider than it, since at half size mip i is as wide on screen as
+  // mip i + 1 at full size. The mips left out are tinted black, as the composite shader always reads all five.
+  const bloomMips = bloomPass.nMips;
+  const bloomFactors = [...bloomPass.compositeMaterial.uniforms.bloomFactors.value];
+  const setBloomSize = bloomPass.setSize.bind(bloomPass);
+  let bloomScale = 1;
+  bloomPass.setSize = (width, height) => setBloomSize(Math.max(1, width * bloomScale), Math.max(1, height * bloomScale));
+  function sizeBloom(scale) {
+    bloomScale = scale;
+    const skip = Math.round(Math.log2(1 / scale));
+    bloomPass.nMips = bloomMips - skip;
+    bloomPass.compositeMaterial.uniforms.bloomFactors.value = bloomFactors.map((_, i) => bloomFactors[i + skip] ?? 0);
+    bloomPass.bloomTintColors.forEach((tint, i) => tint.setScalar(i < bloomPass.nMips ? 1 : 0));
+    bloomPass.setSize(drawSize.x * pixelRatio, drawSize.y * pixelRatio);
+  }
+  let lensCap = MAX_LENSES; // how many black holes the lens pass draws (the Video tab's preset)
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
 
@@ -392,7 +410,16 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
   const audio = createAudio({ camera, settings });
 
-  const graphics = createGraphics({ renderer, settings, onBloom: (on) => (bloomPass.enabled = on) });
+  const graphics = createGraphics({
+    renderer,
+    settings,
+    onBloom: (on) => (bloomPass.enabled = on),
+    onPreset: ({ stars, bloom, lenses }) => {
+      fieldUniforms.uDensity.value = stars;
+      lensCap = Math.min(lenses, MAX_LENSES);
+      sizeBloom(bloom);
+    },
+  });
 
   const pointer = createPointer({ camera, controls, element: renderer.domElement, settings, lookElement: hud.lookElement });
 
@@ -1046,8 +1073,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // Hands the noted black holes to the lens pass: the biggest on screen, if there are more than it can draw.
   function writeLenses() {
     let chosen = candidates;
-    if (candidateCount > MAX_LENSES) chosen = candidates.slice(0, candidateCount).sort((a, b) => b.radius - a.radius);
-    const count = Math.min(candidateCount, MAX_LENSES);
+    if (candidateCount > lensCap) chosen = candidates.slice(0, candidateCount).sort((a, b) => b.radius - a.radius);
+    const count = Math.min(candidateCount, lensCap);
     for (let i = 0; i < count; i++) {
       const { u, v, radius, brightness, tint } = chosen[i];
       tints[i].copy(tint);
@@ -1095,6 +1122,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     profiler,
     save: () => saveCheckpoint({ name: 'a test', article: false, kind: 'core' }).then(() => describe(checkpoint)),
     resumed: resumed.then((done) => (done ? describe(snapshot()) : null)),
+    // The Video tab's preset: `quality('low')` picks one as the menu would, `quality()` says which it is.
+    quality: (key) => (key ? graphics.pick(key) : graphics.preset),
   };
   function describe({ fields, cosmos, holes, disk, stats, visited, won }) {
     const sum = (bytes) => bytes.reduce((total, byte, i) => (total + byte * (i + 1)) % 1000003, 0);
@@ -1124,6 +1153,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   return {
     scene,
     debug,
+
+    // The least time the host should leave between frames, in seconds: 0 unless the Video tab caps them.
+    get frameTime() {
+      return graphics.frameTime;
+    },
 
     update(elapsed, realDelta) {
       profiler?.start();

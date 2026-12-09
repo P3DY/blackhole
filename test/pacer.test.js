@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PACE, createPacer } from '../src/pacer.js';
+import { FIRST_LOOK, PACE, createPacer, stepsDown } from '../src/pacer.js';
 
 // Runs `pacer` for `seconds` of frames, each `delta(pacer)` long, from `clock.now`, and returns every scale it
 // changed to.
@@ -69,5 +69,39 @@ describe('createPacer', () => {
     expect(pacer.scale).toBeLessThan(1);
     pacer.reset(clock.now);
     expect(pacer.scale).toBe(1);
+  });
+
+  it('counts a steady 30 as full speed once frames are capped at 30', () => {
+    const pacer = createPacer();
+    pacer.reset(0, 2);
+    expect(run(pacer, { now: 0 }, 60, 1 / 30)).toEqual([]);
+    expect(pacer.scale).toBe(1);
+    // …but still steps down if even 30 is out of reach.
+    run(pacer, { now: 60 }, 30, fillBound(1 / 20));
+    expect(pacer.scale).toBeLessThan(1);
+  });
+});
+
+describe('stepsDown', () => {
+  const frames = (seconds, delta) => Array.from({ length: Math.round(seconds / delta) }, () => delta);
+
+  it('keeps a preset that keeps up', () => {
+    expect(stepsDown(frames(FIRST_LOOK.length, 1 / 60))).toBe(0);
+  });
+
+  it('steps down one preset when slow, two when very slow', () => {
+    expect(stepsDown(frames(FIRST_LOOK.length, 1 / 40))).toBe(1);
+    expect(stepsDown(frames(FIRST_LOOK.length, 1 / 20))).toBe(2);
+  });
+
+  it('goes by the median, so a few hitches and a hidden tab do not count', () => {
+    const times = [...frames(FIRST_LOOK.length, 1 / 60), 0.2, 0.3, 0.25, PACE.gap, 5];
+    expect(stepsDown(times)).toBe(0);
+    expect(stepsDown([])).toBe(0);
+  });
+
+  it('counts a steady 30 as keeping up when frames are capped at 30', () => {
+    expect(stepsDown(frames(FIRST_LOOK.length, 1 / 30), 2)).toBe(0);
+    expect(stepsDown(frames(FIRST_LOOK.length, 1 / 30))).toBeGreaterThan(0);
   });
 });

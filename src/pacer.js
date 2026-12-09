@@ -23,6 +23,21 @@ export const PACE = {
   gap: 1, // a gap between frames this long or longer is the tab hidden, not a slow frame
 };
 
+// How the Video tab picks a preset on the first launch: from the frames between `start` and `start + length`
+// seconds in, it steps down one preset if the median frame was slower than `slow`, and two if slower than `slower`.
+// The median, so the hitches of cells arriving don't count. Frame rates top out at the screen's, so there's no
+// telling from them whether a higher preset would fit: it never steps up.
+export const FIRST_LOOK = { start: PACE.start, length: 4, slow: 1 / 45, slower: 1 / 28 };
+
+// How many presets to step down from the frame times (in seconds) of the first look, each divided by `stretch`
+// (2 with frames capped at 30 a second, so a steady 30 counts as keeping up).
+export function stepsDown(times, stretch = 1) {
+  const kept = times.filter((time) => time > 0 && time < PACE.gap).map((time) => time / stretch).sort((a, b) => a - b);
+  if (kept.length === 0) return 0;
+  const median = kept[Math.floor(kept.length / 2)];
+  return median > FIRST_LOOK.slower ? 2 : median > FIRST_LOOK.slow ? 1 : 0;
+}
+
 export function createPacer() {
   let scale = 1;
   let first = null; // when the first frame came, in seconds
@@ -37,6 +52,7 @@ export function createPacer() {
   let lastUp = -Infinity;
   let blockedUntil = -Infinity; // no steps down before this
   let before = null; // the average frame time before the last step down, until it's been checked
+  let stretch = 1; // frame times are divided by this: 2 with frames capped at 30 a second
 
   function change(next, now) {
     scale = next;
@@ -90,7 +106,7 @@ export function createPacer() {
       first ??= now;
       if (now - first < PACE.start || now < quietUntil || !(delta > 0 && delta < PACE.gap)) return null;
       windowStart ??= now;
-      sum += delta;
+      sum += delta / stretch;
       frames++;
       if (now - windowStart < PACE.window) return null;
       const average = sum / frames;
@@ -100,8 +116,10 @@ export function createPacer() {
       return judge(average, now);
     },
 
-    // Back to full scale, starting afresh (when the setting changes).
-    reset(now) {
+    // Back to full scale, starting afresh (when the setting changes). `nextStretch` divides every frame time from
+    // here on: 2 with frames capped at 30 a second, so a steady 30 counts as full speed.
+    reset(now, nextStretch = stretch) {
+      stretch = nextStretch;
       upAfter = PACE.upAfter;
       lastUp = -Infinity;
       blockedUntil = -Infinity;
