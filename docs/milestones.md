@@ -45,7 +45,7 @@ From [Phones and an Android build](improvements.md#phones-and-an-android-build):
 
 ### M4 · Saves that survive updates
 
-Status: Todo
+Status: Done
 
 The [save gap](improvements.md#robustness): store each cell delta's star count (or a fingerprint of the constants that shape the universe) and skip deltas that don't match. Plus a checkpoint on `pagehide` and `visibilitychange` when it's safe.
 

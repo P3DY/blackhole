@@ -30,7 +30,7 @@ Everything here should follow [Keeping it immersive](gameplay.md#keeping-it-imme
 - **The boost lesson never gives up.** It pulses low in the middle of the screen until you boost, which can be the whole session for someone who doesn't want to burn mass. Retire a control lesson after a few loops unseen (`teach()` in `hints.js`), or the first time you've grown a tier without it.
 - **Volume.** Sound, Music and Effects are switches. Sliders for the three buses (`AUDIO.music`, `ambience`, `effects`) would let you turn the music down without losing it.
 - **Gamepads.** There's no support. A stick maps straight onto `steerStick()` in `pointer.js` (thrust by how far it's pushed), a trigger onto boost, the right stick onto the camera, Start onto pause, and a face button onto the look key.
-- **What you did since the last checkpoint is lost on a reload.** Only checkpoints are stored, and one is saved only after you swallow a core or a rival. Saving one on `pagehide` (when it would be safe, by the same rule as step 10 of the frame in `docs/architecture.md`) would keep more of a run, but a write that late isn't guaranteed to finish, so it's a bonus rather than a promise. On phones, listen for `visibilitychange` to `hidden` as well: it's the last event a mobile browser reliably sends before it freezes or kills a page in the background, and `pagehide` often never comes.
+- **"Carrying on" fades behind the loading screen.** The note under your mass is shown the moment the saved checkpoint is restored, which can be while "Gathering stars…" still covers the screen, so its 4 s animation is mostly over by the time the game shows. Starting it once the loading screen has gone would let you see where you've been put back to.
 
 ## Phones and an Android build
 
@@ -41,7 +41,7 @@ The web version struggles on mid-range and low-end phones, and an Android build 
 - **Back after a reload.** The back button's history entries (`BACK_GUARDS` in `settings.js`) outlive a reload, and going back to one left by the page before reloads the game rather than opening the menu. It carries on from the checkpoint, so nothing much is lost, but the load is slow on a phone. Marking entries with the page load's own id (`history.state`) and stepping over stale ones with `history.go()` might avoid it.
 - **A pull request's preview installs as "Black Hole" too**, the same name and icon as the published game, since `public/manifest.webmanifest` is static. Writing the manifest from `vite.config.js` would let a preview be "Black Hole PR 13".
 - **No buzz when you're swallowed.** Haptics mark what you eat, side changes and danger, but being caught yourself is silent in the hand. A long fading buzz with `audio.swallowed()` would close it, if it doesn't feel like a punishment.
-- **Before a release that stores saves for good,** close the save gap under [Robustness](#robustness): once players have saves, an update that changes `cosmos.js` could unpack old cell deltas onto the wrong stars.
+- **Before a release that stores saves for good,** close the rest of the save gap under [Robustness](#robustness): a change to `cosmos.js` that keeps a field's star count could still unpack old cell deltas onto the wrong stars.
 
 ## Ideas for more game
 
@@ -62,7 +62,7 @@ The larger ideas (a mechanic for each scale, slingshots, rivals with characters,
 
 ## Robustness
 
-- **A saved checkpoint only checks the opening's shape.** `fits()` in `save.js` turns away a save from another `SAVE_VERSION`, another seed, or an opening whose fields have other star counts. But a change to `cosmos.js` or the constants that size the cells' fields would let an old save's cell deltas unpack onto different stars without complaint (`unpack()` doesn't check lengths). Storing each delta's star count beside its bits and skipping any that don't match in the streamer's `fill()`, or storing a fingerprint of the constants that shape the universe, would close it. Until then, bump `SAVE_VERSION` with any such change.
+- **A cell's saved stars are only checked by count.** Each field in a cell's delta keeps its star count, and one that doesn't match the field built is skipped (`restoreField()` in `stream.js`). But a change that moves a cell's stars without changing how many there are (every cell's gas cloud has 2400 puffs, for one) still unpacks onto other stars, and a cell's core keeps its saved mass and whether it's gone even if the cell's layout changed. A fingerprint of a few of each field's positions, or of the constants that shape the cells, would close it. Until then, bump `SAVE_VERSION` with any change to `cosmos.js` or `buildCellParts()` that keeps the counts.
 - **Embedding only works full-window.** `game.js` now follows the renderer's own size and pixel ratio, but `hud.js` (`placeMarker`), `hints.js` (`pin`) and `pointer.js` still use `window.innerWidth` and `innerHeight` and the pointer's client coordinates, and their overlays are fixed to the window. Use the canvas's bounding rect there to embed the game in part of a page. The README says it only works full-window for now.
 
 ## Tooling
@@ -89,6 +89,7 @@ Since the review:
 - **The resolution adapts to the frame rate** (`pacer.js`, on by default in the Video tab): it drops a step at a time while the game runs under about 50 fps, keeps a step only if it helped, and climbs back when there's room. Its thresholds haven't been tried on a real phone yet.
 - **Loading.** The opening's stars are built in the worker, behind a loading screen, so the page no longer freezes for 2 s (4× throttled) while it loads. The longest task left is 0.5–0.7 s.
 - **Checkpoints survive a reload.** `save.js` keeps the last one in IndexedDB, and the game carries on from it when it starts. The smoke test saves one, reloads and checks that what comes back matches.
+- **Leaving keeps your place, and old cell deltas can't land on other stars.** Hiding or closing the page stores where you are when it's safe (`leave()` in `game.js`), and each cell delta's field keeps its star count, so one that doesn't match is skipped rather than unpacked (`restoreField()`, tested in `test/stream.test.js`).
 - **Retry could freeze the game.** `removeHole()` now lets go of anything falling into the hole it removes, and `restore()` does the same for a hole saved falling into something that didn't come back. Checked by making one rival fall into another, removing the eater, then saving and retrying: no errors, and frames kept coming.
 - **Place names are part of checkpoints** (`visited`).
 - **R needs a hold while you're alive** (`RETRY_HOLD`), and a tap once you've been swallowed.
