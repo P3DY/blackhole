@@ -27,7 +27,7 @@ The tooling item in [improvements.md](improvements.md#tooling), so every later m
 
 ### M2 · Phones draw less
 
-Status: Todo
+Status: Done
 
 The [phone performance](improvements.md#phones) items for the GPU: a density uniform that draws every Nth star on slow settings (brightening the rest), cheaper bloom and a lower lens cap on Low, one Low / Medium / High preset in the Video tab chosen from the first seconds of `pacer.js`, and a 30 fps option.
 

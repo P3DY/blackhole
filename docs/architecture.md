@@ -17,7 +17,7 @@ main.js ──► opening.js ──► builder.js   loadOpening: the opening's f
                       ├─► jets.js          createJets
                       ├─► shaders.js       GLSL strings
                       ├─► settings.js ──► settings.css   createSettings (the tabbed gear menu), localStorage helpers
-                      ├─► graphics.js      createGraphics (the Video tab: pixel ratio, bloom, full screen)
+                      ├─► graphics.js ──► pacer.js   createGraphics (the Video tab: presets, frame cap, pixel ratio, bloom, full screen)
                       ├─► pointer.js       createPointer (mouse and touch steering, in three touch modes)
                       ├─► audio.js         createAudio (synthesised music, ambience, effects)
                       ├─► hud.js ──► hud.css
@@ -27,8 +27,8 @@ main.js ──► opening.js ──► builder.js   loadOpening: the opening's f
                       └─► utils.js         mulberry32, seedOf, createStarfield, disposeObject
 ```
 
-- **`main.js`** is the host. It creates the `WebGLRenderer`, the `PerspectiveCamera` (60° fov, near 0.1 and far 5000 to start, which the game scales as you grow; see [The frame](#the-frame)) and `OrbitControls` with damping. It waits for `loadOpening()` (see [Startup](#startup)), calls `createGame()` with the result and runs the loop, clamping each frame's delta to 0–0.1 s: a backgrounded tab doesn't jump forward, and the first frame, whose timestamp can come before the start time, doesn't run backward. In a playtest build (development, or a pull request's preview) it puts `{ renderer, camera, scene, debug, profile }` on `window.blackHole` for poking at from the console. `debug` is for the smoke test (see [Checkpoints](#checkpoints)), and `profile` for [Profiling](#profiling).
-- **`game.js`** holds `createGame({ renderer, camera, controls })`, a closure that owns all game state. It returns `{ scene, update, render, dispose }`, and `debug` in development. The rival AI, capture, movement and camera code live in it because they share that state.
+- **`main.js`** is the host. It creates the `WebGLRenderer`, the `PerspectiveCamera` (60° fov, near 0.1 and far 5000 to start, which the game scales as you grow; see [The frame](#the-frame)) and `OrbitControls` with damping. It waits for `loadOpening()` (see [Startup](#startup)), calls `createGame()` with the result and runs the loop, clamping each frame's delta to 0–0.1 s: a backgrounded tab doesn't jump forward, and the first frame, whose timestamp can come before the start time, doesn't run backward. With the Video tab's frame cap on (`game.frameTime`, `FRAME_CAP` in `config.js`), it skips the screen's frames that come before the next one is due, so it averages 30 a second on any refresh rate (every other frame at 60 Hz), and measures delta from the last frame drawn. In a playtest build (development, or a pull request's preview) it puts `{ renderer, camera, scene, debug, profile }` on `window.blackHole` for poking at from the console. `debug` is for the smoke test (see [Checkpoints](#checkpoints)), and `profile` for [Profiling](#profiling).
+- **`game.js`** holds `createGame({ renderer, camera, controls })`, a closure that owns all game state. It returns `{ scene, update, render, dispose, frameTime }`, and `debug` in development. The rival AI, capture, movement and camera code live in it because they share that state.
 - Every other module is a factory or a set of pure helpers with no game state of its own. The factories keep only the state of what they make: the disk and jet pools, and the streamer's records of the cells around you (see [The endless universe](#the-endless-universe)).
 
 ## World layout
@@ -128,7 +128,8 @@ RenderPass ──► lens ShaderPass ──► UnrealBloomPass ──► OutputP
 ### Star fields (`fieldVertexShader`)
 
 - These are static geometry. Only the `Points` object's `rotation.y` changes.
-- Each field has its own `ShaderMaterial`. They all share the `uSize`, `uTime`, `uWarps` and `uWarpCount` uniform objects, so three.js compiles one program for all of them. A field's own `uFade` dims it as you outgrow it.
+- Each field has its own `ShaderMaterial`. They all share the `uSize`, `uTime`, `uWarps`, `uWarpCount` and `uDensity` uniform objects, so three.js compiles one program for all of them. A field's own `uFade` dims it as you outgrow it.
+- **Drawing fewer stars.** `uDensity` is the share of stars drawn, from the Video tab's preset (`stars` in `QUALITY`): 1 on High. Below 1, a star is drawn only if a hash of its index in the field (`gl_VertexID`) falls under it, so the same stars are drawn every frame, and those are brightened by `1 / uDensity` so the field gives as much light overall. The rest are moved outside the clip volume like captured stars. Only drawing changes: the stars are all still there to capture, and star counts, the seeded streams and saves are untouched. The gas puffs are drawn by the same shader, so they thin out too, a little patchily.
 - **Captured stars** are hidden by a per-particle `aAlive` float (a normalized `Uint8Array` was tried, and drew no stars at all). The shader moves dead points outside the clip volume. Only the changed index range (`dirtyMin…dirtyMax`) is uploaded each frame, through `BufferAttribute.addUpdateRange()`. A field with nothing left is hidden.
 - **Gravity warp.** Within 2.2× reach of up to 8 roaming holes, stars are drawn pulled in, twisted and flattened. `warpToward()` in `holes.js` is the **exact CPU mirror** of this shader code, so a captured star starts its orbit precisely where it was drawn. If you change the warp in one place, change it in the other.
 - Points below one pixel are drawn one pixel wide and dimmed instead, which stops them flickering.
@@ -141,7 +142,7 @@ RenderPass ──► lens ShaderPass ──► UnrealBloomPass ──► OutputP
 
 ### Lensing (`lensFragmentShader`)
 
-- Up to 32 black holes (`MAX_LENSES`) per frame. Each is projected to screen space on the CPU. It's skipped if its shadow is under 0.4 px, or if it's off screen by more than its deflection reach. If more than 32 are left, the 32 biggest on screen are drawn.
+- Up to 32 black holes (`MAX_LENSES`) per frame, or fewer on a lighter preset (`lenses` in `QUALITY`: 16 on Medium, 8 on Low). Each is projected to screen space on the CPU. It's skipped if its shadow is under 0.4 px, or if it's off screen by more than its deflection reach. If more are left than the cap, the biggest on screen are drawn. The shader's loop stops at `uLensCount`, so a lower cap costs less per pixel.
 - For each lens, the shader:
   - applies the **point-lens equation**, so light at distance *d* comes from *d − E²/d*, with *E* = 1.3 × shadow. This wraps the background into an Einstein ring.
   - fades the deflection out between 6× and 14× *E*
@@ -197,13 +198,14 @@ RenderPass ──► lens ShaderPass ──► UnrealBloomPass ──► OutputP
 | Jet particles (max) | 4,096 |
 | Backdrop stars | 3,000 |
 | Draw calls for the scene | 1 per visible field in view, + disk, jets and backdrop, + 1 per visible ring (rings around black holes near you, and the reach ring during a hint) |
-| Full-screen passes | lens, bloom (several mip levels), output |
+| Full-screen passes | lens, bloom (five mip levels, or four at half size on Low), output |
 
 - **CPU cost** is dominated by `disk.update()`, which is O(live disk particles), and by capture queries, which only touch cells near each roamer. Gravity is O(roamers × holes), about 8 × 50 past the opening.
 - **Building cells** takes about 20 ms each (generating the particles and their grid), so the worker does it. The main thread only wraps the arrays it hands back in geometry, two cells a frame at most. Flying through new cells at tier 8 kept frames under 14 ms (p99) on a 144 Hz display. In development the worker loads three.js unbundled, so the first cells take a few seconds to arrive; in a build they arrive within a fraction of a second.
 - **Memory** is about 100 MB of JS heap at tier 15. Saving a checkpoint takes about 6 ms.
 - **Fields are frustum-culled** as whole `Points` objects, so only fields in view cost vertex work, and faded fields are hidden. The four giants past Andromeda are capped at 60,000 stars each (`MAX_GALAXY_STARS` in `universe.js`), and each cell's structure has 24,000. Their stars are drawn bigger to match, so they look about as full without the load.
-- **GPU cost** is dominated by fill rate: additive points, plus bloom and lensing at full resolution. The Video tab (`graphics.js`) sets the pixel ratio: up to 2, 1.5 (the default on touch screens, 44% fewer pixels than 2) or 1, and can turn bloom off. It sets it again when the screen's density changes. There's no MSAA, since everything is drawn into the composer's buffers, which don't use it.
+- **GPU cost** is dominated by fill rate: additive points, plus bloom and lensing at full resolution. The Video tab (`graphics.js`) has a preset, High, Medium or Low (`QUALITY` in `config.js`), that sets the share of stars drawn (see [Star fields](#star-fields-fieldvertexshader)), the bloom's size, the lens cap and the resolution. The resolution is the pixel ratio: up to 2 (Sharp), 1.5 (Balanced, 44% fewer pixels than 2) or 1 (Fast), and it can be changed apart from the preset. It's set again when the screen's density changes. On Low the bloom runs at half the draw size: `setSize()` on the `UnrealBloomPass` is wrapped to scale what the composer gives it, it blurs one mip fewer, and each mip takes the weight of the one a level wider, since at half size it's as wide on screen; the mip left out is tinted black, since the composite shader always reads all five. Bloom can also be turned off. A 30 fps cap halves the frames drawn, for battery and heat. There's no MSAA, since everything is drawn into the composer's buffers, which don't use it.
+- **The first launch picks a preset.** Until you pick one, it starts on High (Medium on touch screens), and from `FIRST_LOOK.start` seconds in it times frames for `FIRST_LOOK.length` seconds without adapting the resolution. `stepsDown()` in `pacer.js` takes their median and steps down a preset if it's slower than 45 fps, or two if slower than 28 fps. The pick is stored (`quality-first`) and kept on later launches, until you pick a preset yourself (`quality`). The resolution goes with the preset picked, unless you'd picked a resolution yourself. It never steps up, since frame rates top out at the screen's, so there's no telling from them whether more would fit. With the frame cap on, frame times are halved before they're judged, here and in the resolution scaler (`pacer.reset(now, stretch)`), so a steady 30 counts as full speed.
 - **Audio** runs on its own thread, and on a phone it breaks up as soon as that thread misses a deadline, which a busy frame makes more likely. So only the chosen feeding sound runs, every effect is disconnected once it's over, and phones get a bigger buffer (see [Audio](#audio-audiojs)). The live reverb's impulse is 3 s: at 4 s it was about a third of the graph's work, and cutting it saved about a fifth of the total, at the cost of a shorter tail. A mono reverb (`channelCount: 1`) measured slower in Chrome, not faster.
 - **Main-thread stalls during play** used to come from one-off work, which now happens before you play. The audio's slow part is built while the page is idle, and the shaders are compiled at load (see [Startup](#startup)). With the CPU throttled 4×, the first key press now takes about 60 ms, down from 0.9 s, and finishing the music's render takes about 60 ms, down from 0.4 s.
 
@@ -224,12 +226,12 @@ In a playtest build, `?profile` in the address (`?profile&tier=10`, say) makes a
 | `camera` | steps 11 and 12: the camera and the uniforms, lenses included |
 | `hud` | the HUD |
 | `hints` | the hints |
-| `video` | the Video tab's resolution scaler (`graphics.update()`), which resizes everything when it changes the pixel ratio |
+| `video` | the Video tab (`graphics.update()`): the first launch's look at the frame rate, or the resolution scaler, which resizes everything when it changes the pixel ratio |
 | `audio` | the audio |
 | `render` | `render()`: drawing, as far as the CPU sees it. The GPU's work mostly isn't in it |
 | `total` | the whole frame, `update()` and `render()` |
 
-`npm run smoke` plays each tier with `?profile` and prints this table for the 10 s it drives, with the Video tab's adapting off (drawn in software, every frame is slow, so it would keep resizing). Those runs are in software WebGL, so `render` means little there, but the rest is the game's own JavaScript, timed for real. Chromium rounds `performance.now()` to 0.1 ms on a page that isn't cross-origin isolated, so small steps' medians read 0 or 0.1: compare their 95th percentiles and their share of the slow frames, or throttle the CPU (`Emulation.setCPUThrottlingRate` through a CDP session, see [How it was measured](improvements.md#how-it-was-measured)) to spread them out.
+`npm run smoke` plays each tier with `?profile` and prints this table for the 10 s it drives, with the Video tab's adapting off (drawn in software, every frame is slow, so it would keep resizing) and a preset picked: High, Medium and Low in turn, with the 30 fps cap on for Low. At each tier it also checks the star fields light the screen on every preset, and that a lighter preset keeps most of High's light. Those runs are in software WebGL, so `render` means little there, but the rest is the game's own JavaScript, timed for real. Chromium rounds `performance.now()` to 0.1 ms on a page that isn't cross-origin isolated, so small steps' medians read 0 or 0.1: compare their 95th percentiles and their share of the slow frames, or throttle the CPU (`Emulation.setCPUThrottlingRate` through a CDP session, see [How it was measured](improvements.md#how-it-was-measured)) to spread them out.
 
 ## HUD (`hud.js`)
 

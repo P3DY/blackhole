@@ -126,6 +126,23 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 
 Bloom is set where `UnrealBloomPass` is created in `game.js`: strength 0.75, radius 0.4, threshold 0.55.
 
+### The Video tab's presets
+
+`QUALITY` in `config.js` sets what each preset draws. Fill rate is what limits a phone, so each one down draws fewer pixels. `test/config.test.js` checks that each stays within what the renderer can draw and draws no more than the one above it.
+
+| Preset | `stars` | `bloom` | `lenses` | `resolution` |
+|--------|--------:|--------:|---------:|--------------|
+| High | 1 | 1 | 32 | Sharp (up to 2 pixels per point) |
+| Medium | 0.7 | 1 | 16 | Balanced (1.5) |
+| Low | 0.45 | 0.5 | 8 | Fast (1) |
+
+- **`stars`** is the share of every star field drawn, brightened by `1 / stars`, so the fields give as much light overall: in the smoke test's software rendering, Medium keeps 0.8–0.95 of High's light and Low 0.7–0.85, short of 1 only because the canvas clips the brightest at white. Fewer means fewer, brighter points: much below 0.45 and the gas puffs read as separate blobs.
+- **`bloom`** is the bloom's size as a share of the draw size, in halvings, since each halving blurs one mip fewer of the five. A quarter would leave three mips and a blocky glow.
+- **`lenses`** caps the lens pass, at most `MAX_LENSES`. The biggest on screen are drawn, and past the first few they're mostly small.
+- **`resolution`** is the Resolution the preset sets, which you can change afterwards.
+- **`FRAME_CAP`** (30) is the frame rate the Video tab's switch caps at. The resolution scaler and the first launch's pick judge frame times against it (halved at 30), so a steady 30 isn't taken for slow.
+- **`FIRST_LOOK`** in `pacer.js`: the first launch times frames for 4 s from 3 s in, and steps down one preset if the median is slower than 45 fps, two if slower than 28 fps.
+
 ## Who outweighs whom
 
 | Constant | Default | Effect |
@@ -166,7 +183,7 @@ Check these before adding content:
 | Limit | Default | What happens when exceeded |
 |-------|--------:|----------------------------|
 | `MAX_WARPS` | 8 | The number of roaming holes that warp **and capture** stars. Only the first 8 live roamers (you plus 7 rivals) do either, so new rivals past the opening only appear while fewer than 7 are about. It's a shader loop bound, so raising it costs little. |
-| `MAX_LENSES` | 32 | The number of black holes the lens pass can draw at once. Past the opening there can be more than 32 about, so the 32 biggest on screen are drawn. |
+| `MAX_LENSES` | 32 | The number of black holes the lens pass can draw at once. Past the opening there can be more than 32 about, so the 32 biggest on screen are drawn. The Video tab's lighter presets draw fewer (`lenses` in `QUALITY`, at most this). |
 | `DISK_CAPACITY` | 32,768 | Captured stars in flight across all disks. When the pool is full, capture pauses until particles are absorbed. |
 | `CAPTURES_PER_FRAME` | 1,500 | Spreads big captures over several frames. Raising it gives faster feeding on fast machines, but frame spikes on slow ones. |
 | `JET_CAPACITY` | 4,096 | Jet particles. When full, the oldest are overwritten. |
