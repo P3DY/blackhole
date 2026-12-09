@@ -1,6 +1,8 @@
 // A smoke test: runs the game headless in Chromium (WebGL in software, so slow but real) at a few scales, steers
 // it with the keyboard for a while, pauses, retries, and fails on any page error or an empty canvas. Then it saves
-// a checkpoint, reloads, and checks the game carries on from exactly what was saved.
+// a checkpoint, reloads, and checks the game carries on from exactly what was saved. It plays with `?profile`, and
+// prints how long each step of the frame took during the drive (see profile.js). Headless Chromium draws WebGL in
+// software, so `render` means little, but the game's own steps are timed for real.
 //
 //   npm run smoke              every tier in TIERS, 10 s each
 //   npm run smoke -- 0 12      just these tiers
@@ -50,8 +52,11 @@ try {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    // The Video tab's adapting off, as in docs/improvements.md's measurements: drawn in software, every frame is
+    // slow, so it would keep resizing the canvas, and those stalls would swamp every other step's numbers.
+    await page.addInitScript(() => localStorage.setItem('black-hole:no-adapt', '1'));
 
-    await page.goto(tier > 0 ? `${url}?tier=${tier}` : url);
+    await page.goto(`${url}?profile${tier > 0 ? `&tier=${tier}` : ''}`);
     await page.waitForFunction(() => window.blackHole?.renderer.info.render.frame > 10, null, { timeout: 60000 });
 
     // Whether the star fields draw, from where the game starts you, once the cells around you have arrived
@@ -86,7 +91,8 @@ try {
     })));
     if (!(lit > MIN_LIT)) errors.push(`the star fields light ${lit.toFixed(2)}% of the pixels, expected over ${MIN_LIT}%`);
 
-    // Drift around, boosting now and then, turning as we go.
+    // Drift around, boosting now and then, turning as we go, timing each frame from here on.
+    await page.evaluate(() => window.blackHole.debug.profiler.reset());
     const keys = ['KeyW', 'KeyA', 'KeyD', 'KeyS'];
     const end = Date.now() + SECONDS * 1000;
     for (let i = 0; Date.now() < end; i++) {
@@ -98,6 +104,7 @@ try {
       await page.keyboard.up('Shift');
     }
 
+    const profile = await page.evaluate(() => window.blackHole.profile);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `tier-${tier}.png`) });
 
     // Pause and carry on, then hold R long enough to retry.
@@ -115,6 +122,7 @@ try {
 
     console.log(`tier ${tier}: ${errors.length === 0 ? 'ok' : 'FAILED'} (${after} frames, the fields light ${lit.toFixed(2)}%)`);
     for (const error of errors) console.log(`  ${error}`);
+    printProfile(profile);
     failed ||= errors.length > 0;
     await page.close();
   }
@@ -151,6 +159,16 @@ try {
   await server.close();
 }
 process.exit(failed ? 1 : 0);
+
+// Each step's median, 95th and 99th percentile in milliseconds, and its share of the slowest 5% of frames.
+function printProfile(profile) {
+  if (typeof profile !== 'object' || !profile.total) return console.log(`  no profile: ${JSON.stringify(profile)}`);
+  const ms = (value) => value.toFixed(2).padStart(7);
+  console.log(`  ${'step'.padEnd(8)} ${'median'.padStart(7)} ${'p95'.padStart(7)} ${'p99'.padStart(7)}  slowest 5%`);
+  for (const [name, { median, p95, p99, slow }] of Object.entries(profile)) {
+    console.log(`  ${name.padEnd(8)} ${ms(median)} ${ms(p95)} ${ms(p99)}  ${String(slow).padStart(4)}%`);
+  }
+}
 
 // What differs between a checkpoint as saved and the game straight after restoring it, both as described by
 // game.js's describe(). A core the streamer hasn't built again (or a new one it has) doesn't count, since which
