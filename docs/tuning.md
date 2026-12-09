@@ -159,7 +159,7 @@ Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, rad
 | `SIDE_CHANGE` | flash 1.2 · cooldown 4 | When a black hole within ring range changes sides, its ring flares for `flash` real seconds. After that it can't flare or chime again for `cooldown` seconds of game time. |
 
 - **Tints compete with bloom.** These are sRGB colors, and the lens pass works in linear light, where `#ff6a50` is much darker than the warm `#ffddad`. Threats' photon rings therefore bloom less than yours. Pick a brighter red and it drifts toward orange, which is harder to tell from your own ring.
-- **Keep `range` past what the default view shows.** By default the camera sits `CAMERA_DISTANCE` (8) reach radii from you, and the tilted view reaches further than that toward the horizon. Fade rings out much closer and black holes on screen lose them again. Fade them out much further and a zoomed-out view (up to 40 reach radii) fills with rings around distant cores.
+- **Keep `range` past what the default view shows.** By default the camera sits `CAMERA_DISTANCE` (8) reach radii from you, and the tilted view reaches further than that toward the horizon. Fade rings out much closer and black holes on screen lose them again. Fade them out much further and a zoomed-out view (up to `CAMERA_FARTHEST`, 40 reach radii) fills with rings around distant cores.
 - Lower `SIDE_CHANGE.cooldown` and a hole that hovers right at your mass (you shrink between meals, it grows as it feeds) chimes more often.
 
 ## Sound
@@ -186,12 +186,13 @@ Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, rad
 
 | Constant | Default | Effect |
 |----------|--------:|--------|
-| `LESSONS` | wait 1.5 · drift 1.2 · boost 0.8 · look 0.8 | `wait` is the seconds between one control lesson being done and the next appearing (and before the first). The rest say when each is done: seconds drifting at full thrust, seconds boosting, and radians of camera turn. |
+| `LESSONS` | wait 1.5 · drift 1.2 · boost 0.8 · look 0.8 · zoom 2.5 | `wait` is the seconds between one control lesson being done and the next appearing (and before the first), and how long the look key's lessons wait into their moment. `drift`, `boost` and `look` say when each control lesson is done: seconds drifting at full thrust, seconds boosting, and radians of camera turn. `zoom` is how far out, in multiples of `CAMERA_DISTANCE`, the camera has to be for the camera reset's cue. |
 | `SLOW_MOTION` | scale 0.04 · ease 0.3 · hold 3.5 · recover 0.8 · heavier 6 · lighter 6 | `scale` is the game speed during a slowed moment. `ease`, `hold` and `recover` are real seconds. `heavier` is how many danger radii from a heavier black hole the moment starts (while you're closing in; at half that it starts regardless), and `lighter` is how many of your reach radii from a lighter one. |
 
 - **Leave room to react.** The heavier moment has to start far enough out that you can still turn away, because time slows but doesn't stop. Easing in and recovering cost about `0.5 · (ease + recover)` ≈ 0.55 s of game time, and the hold another `scale · hold` ≈ 0.14 s. Boosting straight in at 27 S/s, that's about 19 S. The starting galaxy's core has a danger radius of about 3 S, so its moment starts about 18 S out. Reverse as soon as the label appears and you still stop outside the ring. Lower `heavier`, or lengthen `ease` or `recover`, and you won't.
+- **`LESSONS.zoom` has to be reachable.** You can zoom out to `CAMERA_FARTHEST` (40) reach radii yourself, and the cue shows past `zoom × CAMERA_DISTANCE` (20). `test/config.test.js` keeps it under 80% of the way, so a zoom out well past the default view shows it.
 - Raising `scale` makes the moments less of a freeze. Even at 0.04, a 3.5 s hold is 0.14 s of game time.
-- The labels' wording and the order of the control lessons are set in `hints.js`. The ring a moment lights up is the hole's own ring (see [Who outweighs whom](#who-outweighs-whom)). The gestures' timing (one 4.4 s period) is in `hints.css`.
+- The labels' wording, the order of the control lessons and the look key's lessons' moments are set in `hints.js`. The ring a moment lights up is the hole's own ring (see [Who outweighs whom](#who-outweighs-whom)). The gestures' timing (one 4.4 s period) is in `hints.css`.
 
 ## Capacity limits
 
@@ -218,7 +219,7 @@ Check these before adding content:
   - each cell past the opening: `COSMOS.stars` (24,000) in its structure, drawn `√(60,000 / 24,000)` bigger to match the opening's giants, 2,400 in a nebula, and loose stars at the same density as beside the opening's biggest galaxies, about 5,000.
   These counts drive both GPU load and how many captures there are to make. Each galaxy's stars are worth `STARS_MASS` × its arrival mass however many there are, so the counts don't change the balance.
 - **Universe size:** the opening's main path gets wider by `TIER_GROWTH` per step and the spacing grows with it, so each tier you add makes it about 1.7× wider. If it grows past 537, move `COSMOS.firstRing` out. The camera's clip planes scale with your reach (near 0.25×, far 600×, at least `main.js`'s 5000), so they cover what's around you at any size.
-- **Controls:** `KEYS` maps actions to `KeyboardEvent.code` values. If you change the keys, update the keycaps drawn by the control lessons in `hints.js`. Every listed code has its default browser action suppressed.
+- **Controls:** `KEYS` maps actions to `KeyboardEvent.code` values. If you change the keys, update the keycaps drawn by the lessons in `hints.js` (`TAB` for the look key). Every listed code has its default browser action suppressed.
   - `POINTER` sets the mouse dead zone and the distance for full thrust, as shares of the screen height (defaults 0.03 and 0.2). The `follow` touch mode uses it too.
   - `TOUCH_MODE` is the touch mode you get until you pick another in the settings menu: `'joystick'` (the default), `'follow'` or `'tilt'`.
   - `STICK` sizes the touch joystick in CSS pixels: full thrust at `radius` (56), a dead zone of `dead` (6), and boost beyond `boost` × the radius (1.6). If you change `radius`, update the ghost ring in `hints.css` (`.bh-ring`), which is drawn at that size.

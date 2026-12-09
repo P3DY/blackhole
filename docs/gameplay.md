@@ -171,9 +171,10 @@ Rivals start with staggered feed timers, so they don't all leave their home gala
 There's no introduction: the game starts straight away and teaches itself as you play.
 
 - **Controls** are shown one at a time as looping gestures that fade in and out until you've done them: drift (the mouse, W A S D, or the touch mode's gesture), then boost (Shift, the right mouse button, or the touch mode's boost), then look around (left-drag, or two fingers). On a touch screen the drift and boost gestures follow the touch mode picked in the settings. Each waits 1.5 s after the last one is done. Anything you've already done counts, so you only see what you haven't found yet.
+- **The look key** is taught when it first helps, not with the controls. The first time the compass turns up because you're starving, a held Tab key shows low on the screen (on a touch screen, a finger held on the mass readout, drawn there) until you've opened the map. After that, the first time you zoom the camera out past 2.5× its default distance, a quieter cue shows Tab tapped twice (or two taps on the readout) until you've reset the camera that way. Each waits 1.5 s into its moment and gives way to a control lesson that's showing.
 - **Weight** is explained the first time it matters. Nearing a black hole that outweighs you, or one you outweigh, slows time to 4% for about 4.5 s while a label over it says what it means: don't cross a heavier one's red ring, and bring a lighter one inside your reach to swallow it.
 - What you've learned stays learned when you retry, start over or reload.
-- If your system asks for reduced motion, the gestures are shown still, the ring a slowed moment explains glows steadily instead of pulsing, and a ring that changes sides brightens without swelling.
+- If your system asks for reduced motion, the gestures (the look key's too) are shown still, the ring a slowed moment explains glows steadily instead of pulsing, and a ring that changes sides brightens without swelling.
 
 The thresholds are in `LESSONS` and `SLOW_MOTION` (see [tuning.md](tuning.md#hints)).
 
