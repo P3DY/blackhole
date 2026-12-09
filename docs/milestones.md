@@ -54,7 +54,7 @@ The [save gap](improvements.md#robustness): store each cell delta's star count (
 
 ### M5 · Split `game.js`
 
-Status: Todo
+Status: Done
 
 Before phase 1 adds systems as big as the rival AI. Move the rival AI and one or two other self-contained parts into factories in their own modules, the way the disk and jet pools are, with no change in behaviour.
 

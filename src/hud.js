@@ -165,7 +165,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
     $('.bh-markers').append(element);
     return element;
   });
-  // The compass: a chevron toward where to feed next (chosen in game.js), shown only while that's off screen, and
+  // The compass: a chevron toward where to feed next (chosen in compass.js), shown only while that's off screen, and
   // only once you're starving or holding the look key. It sits further in than the arrows, since a galaxy's core is
   // at its centre and its arrow would cover the chevron.
   const compassMarker = $('.bh-compass');
@@ -339,7 +339,7 @@ export function createHud({ settings, onRetry, onStartOver }) {
     // Holding a touch on the mass readout is the look key on touch screens (see pointer.js).
     lookElement: $('.bh-readout'),
 
-    // `compass` is the galaxy record the compass points to (from game.js), or null while it hides. `starving` is
+    // `compass` is the galaxy record the compass points to (from compass.js), or null while it hides. `starving` is
     // whether you've gone long enough without feeding for it to show, and `look` whether the look key is held.
     update({ camera, player, holes, danger, compass, starving, look }) {
       const now = performance.now() / 1000;
