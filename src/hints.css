@@ -154,8 +154,31 @@
   grid-column: 1; /* starts the second row */
 }
 
-.bh-hints kbd.bh-shift {
+.bh-hints kbd.bh-shift,
+.bh-hints kbd.bh-tab {
   padding: 0 10px;
+}
+
+/* The look key's lessons on a touch screen: a fingertip on the mass readout (hints.js sets --look-x and --look-y),
+   its caption under the readout, right-aligned with it. */
+.bh-at {
+  position: absolute;
+  top: var(--look-y, 40px);
+  left: var(--look-x, calc(100% - 64px));
+}
+
+.bh-at .bh-caption {
+  position: absolute;
+  top: 40px;
+  right: -32px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The camera reset's cue is quieter than a control lesson: it's a convenience, not something you need. */
+.bh-lesson.quiet .bh-desk,
+.bh-lesson.quiet .bh-touch {
+  opacity: 0.6;
 }
 
 /* A mouse outline, with the button that matters lit. */
@@ -292,7 +315,7 @@
 /* --- The gestures, all on the lesson's period. Visible from 10% to 68% of it. --- */
 
 .bh-lesson:is(.active, .done)
-  :is(.bh-cursor, .bh-trail, .bh-keys kbd, .bh-shift, .bh-button, .bh-sway, .bh-finger, .bh-ring, .bh-phone, .bh-marble) {
+  :is(.bh-cursor, .bh-trail, .bh-keys kbd, .bh-shift, .bh-tab, .bh-button, .bh-sway, .bh-finger, .bh-ring, .bh-phone, .bh-marble) {
   animation-duration: var(--period);
   animation-iteration-count: infinite;
   animation-timing-function: ease-in-out;
@@ -365,9 +388,35 @@
   }
 }
 
-/* Shift and the right button are held down. */
-.bh-lesson:is(.active, .done) .bh-shift {
+/* Shift and the right button are held down, and so is Tab for the map. */
+.bh-lesson:is(.active, .done) :is(.bh-shift, .bh-tab) {
   animation-name: bh-hold-key;
+}
+
+/* Tab tapped twice, quickly, for the camera reset. */
+.bh-lesson:is(.active, .done)[data-lesson='reset'] .bh-tab {
+  animation-name: bh-tap-twice;
+}
+
+@keyframes bh-tap-twice {
+  0%,
+  20%,
+  25%,
+  29%,
+  34%,
+  100% {
+    color: #9aa3b5;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: none;
+    translate: 0 0;
+  }
+  22%,
+  31% {
+    color: #fff;
+    border-color: var(--glow);
+    box-shadow: 0 0 10px rgba(255, 190, 130, 0.55);
+    translate: 0 1px;
+  }
 }
 
 .bh-lesson:is(.active, .done) .bh-button {
@@ -651,6 +700,70 @@
     opacity: 0;
     transform: scale(1);
     box-shadow: 0 0 22px 4px rgba(140, 170, 255, 0.8);
+  }
+}
+
+/* The map on touch: a finger held on the readout, warming as it's held. */
+.bh-lesson:is(.active, .done)[data-lesson='map'] .bh-finger {
+  animation-name: bh-finger-look;
+}
+
+@keyframes bh-finger-look {
+  0%,
+  10% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
+  }
+  32%,
+  60% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 22px 5px rgba(255, 190, 130, 0.8);
+  }
+  66%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+    box-shadow: 0 0 22px 5px rgba(255, 190, 130, 0.8);
+  }
+}
+
+/* The camera reset on touch: two quick taps on the readout. */
+.bh-lesson:is(.active, .done)[data-lesson='reset'] .bh-finger {
+  animation-name: bh-finger-twice;
+}
+
+@keyframes bh-finger-twice {
+  0%,
+  12% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  22% {
+    opacity: 0.15;
+    transform: scale(1.3);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  30% {
+    opacity: 0.15;
+    transform: scale(1.3);
+  }
+  34%,
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
   }
 }
 
