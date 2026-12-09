@@ -95,7 +95,7 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 | `KEYS.look` | Tab | The look key. |
 
 - **`fit` is in mass, so it spans tiers.** Each tier is `TIER_GROWTH³` ≈ 4.1× heavier, so 0.2–6 reaches about 1.1 tiers below you and 1.3 above. Past the opening that's the ring you're in and one either side: a ring further out (16×) would put you among cores and rivals far heavier than you. Lower `fit[0]` much and the compass sends you back to galaxies whose stars barely feed you.
-- **`left` matches `pickGalaxy()`'s 25%,** so the compass and the rivals agree on what's worth feeding on. Raise it and you're sent on sooner from a galaxy you've half eaten, since being inside one that no longer qualifies shows the compass again.
+- **`left` matches `pickGalaxy()`'s 25% (in `rivals.js`),** so the compass and the rivals agree on what's worth feeding on. Raise it and you're sent on sooner from a galaxy you've half eaten, since being inside one that no longer qualifies shows the compass again.
 - **`stick` is the hysteresis.** At 1 the arrow can swap between two similar targets as you move. Much higher and it keeps pointing to a far one after a better one has come into reach.
 - `every` only sets how quickly a new target is noticed; the marker itself moves every frame.
 - **`hungry` and `fed` are apart on purpose.** Drifting through open space you still catch a stray star now and then, and each one nudges the meter up by a few percent for a moment. With a single threshold those blips would keep restarting the count. Between the two, the count holds where it is. Raise `hungry` past about 0.1 and the compass turns up while you're grazing a galaxy's thin outskirts; lower `fed` towards `hungry` and it flickers.
@@ -126,7 +126,7 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 | `STAR_SIZE` | 14 | Base point size, multiplied by the pixel ratio. |
 | `EINSTEIN` | 1.3 | Einstein-ring radius in S. Higher values give stronger lensing. |
 
-Bloom is set where `UnrealBloomPass` is created in `game.js`: strength 0.75, radius 0.4, threshold 0.55.
+Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, radius 0.4, threshold 0.55.
 
 ### The Video tab's presets
 

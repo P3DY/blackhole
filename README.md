@@ -80,6 +80,10 @@ vite.config.js      relative base path for portable builds
 src/
   main.js           renderer, camera, OrbitControls, render loop
   game.js           createGame(): the scene, the simulation and the frame update
+  rivals.js         the rival AI: feed, travel, hunt and flee
+  compass.js        where the compass points you to feed, and whether you're starving
+  capture.js        moves stars within a black hole's reach into its accretion disk
+  post.js           the post-processing chain: gravitational lensing, bloom, output
   config.js         every gameplay and rendering constant
   universe.js       the opening's layout: galaxies, nebulae, rivals, start point (plain data)
   cosmos.js         the endless universe past it: rings of cells, each a structure (plain data)
