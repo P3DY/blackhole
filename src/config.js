@@ -213,6 +213,25 @@ export const UNIVERSE_MASS = 1e17;
 // a byte, so this can't go past 256.
 export const MAX_HOLES = 128;
 
+// --- Video ------------------------------------------------------------------------
+//
+// The Video tab's presets (graphics.js). Fill rate is what limits a phone, so each draws less:
+// - `stars`: the share of every star field drawn, the same stars each time (picked by a hash of each star's
+//   index in the field shader), with the rest brightened by 1 / stars so the fields glow as much overall. Only
+//   drawing changes: star counts, the seeded streams and saves don't.
+// - `bloom`: the bloom's size, as a share of the draw size. At half size it blurs one mip fewer, so its widest
+//   glow stays about as wide on screen.
+// - `lenses`: how many black holes the lens pass draws at most (the biggest on screen), up to MAX_LENSES.
+// - `resolution`: the Resolution it sets (graphics.js), which you can change on its own afterwards.
+// A first launch starts on `high` (`medium` on touch screens) and steps down from how fast the first seconds run.
+export const QUALITY = {
+  high: { stars: 1, bloom: 1, lenses: MAX_LENSES, resolution: 'sharp' },
+  medium: { stars: 0.7, bloom: 1, lenses: 16, resolution: 'balanced' },
+  low: { stars: 0.45, bloom: 0.5, lenses: 8, resolution: 'fast' },
+};
+// The Video tab's frame cap, for battery and heat, in frames a second.
+export const FRAME_CAP = 30;
+
 // --- Sound ------------------------------------------------------------------------
 //
 // Everything you hear is synthesised by audio.js; there are no sound files. The levels are gains, 0–1.

@@ -36,7 +36,7 @@ Then open the URL Vite prints (http://localhost:5173 by default).
 | Gear menu (top left), Game tab | **Retry**, or **Start over** from the beginning (press it twice, since it throws your checkpoint away) |
 | **M** / gear menu, Sound tab | Mute or unmute. The Sound tab also mutes music or effects on their own. Settings are remembered |
 | Feeding, in the Sound tab | Pick the sound you hear while you feed: Crackle, Tuned (default), Drone, Rain, Whoosh or Gulps. Picking one plays it for a moment. Your choice is remembered |
-| Gear menu, Video tab | Resolution (Sharp, Balanced or Fast), whether it drops while the frame rate does (**Adapt to frame rate**, on by default), bloom, and full screen where the browser allows it. Remembered |
+| Gear menu, Video tab | A quality preset (High, Medium or Low: fewer stars, a lighter bloom and fewer lenses on the lighter ones, picked for you on the first launch from how fast it runs), a 30 fps cap, the resolution (Sharp, Balanced or Fast), whether it drops while the frame rate does (**Adapt to frame rate**, on by default), bloom, and full screen where the browser allows it. Remembered |
 
 On a touch screen:
 
@@ -93,8 +93,8 @@ src/
   shaders.js        all GLSL: star fields, disks, jets, rings, lensing pass
   pointer.js        mouse and touch steering: joystick, follow-finger and tilt modes
   settings.js / .css the gear menu: tabs that the HUD, the audio, the graphics and the touch settings fill
-  graphics.js       the Video tab: resolution (the pixel ratio), bloom, full screen
-  pacer.js          lowers the resolution while frames are slow, and raises it again when there's room
+  graphics.js       the Video tab: quality presets, a 30 fps cap, resolution (the pixel ratio), bloom, full screen
+  pacer.js          lowers the resolution while frames are slow and raises it when there's room; picks the first preset
   audio.js          synthesised music loop, ambience and sound effects
   hud.js / hud.css  DOM overlay: mass readout, edge arrows, compass and labels, vignette, checkpoint note, end card, Game tab
   hints.js / .css   control lessons as looping gestures, and the slowed moments that explain weight
@@ -138,7 +138,7 @@ The game follows the renderer's size and pixel ratio each frame, so the host can
 
 ## Browser support
 
-The game needs WebGL 2 and module workers, which every current desktop and mobile browser has. It plays with keyboard, mouse or touch, and the hints show the gestures for whichever you have. Sound starts at the first click, touch or key press, because browsers don't allow a page to play audio before one. All of it is synthesised with the Web Audio API, so there are no audio files to load. Performance depends mostly on fill rate: with additive particles, bloom and lensing at full resolution, a low-end GPU at a high pixel ratio is the usual bottleneck. The Video tab picks the pixel ratio: up to 2 (Sharp), 1.5 (Balanced, the default on touch screens) or 1 (Fast). Without WebGL 2, the page says so instead of staying blank.
+The game needs WebGL 2 and module workers, which every current desktop and mobile browser has. It plays with keyboard, mouse or touch, and the hints show the gestures for whichever you have. Sound starts at the first click, touch or key press, because browsers don't allow a page to play audio before one. All of it is synthesised with the Web Audio API, so there are no audio files to load. Performance depends mostly on fill rate: with additive particles, bloom and lensing at full resolution, a low-end GPU at a high pixel ratio is the usual bottleneck. The Video tab's presets draw fewer stars, a lighter bloom and fewer lenses on slower devices, and set the pixel ratio: up to 2 (Sharp), 1.5 (Balanced, Medium's, the start on touch screens) or 1 (Fast). A 30 fps cap saves battery. Without WebGL 2, the page says so instead of staying blank.
 
 ## Origin
 

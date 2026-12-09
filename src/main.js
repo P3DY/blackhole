@@ -6,6 +6,8 @@ import { loadOpening } from './opening.js';
 import './style.css';
 
 const { clamp } = THREE.MathUtils;
+// Milliseconds a frame can come early and still be drawn under the frame cap.
+const CAP_SLACK = 4;
 
 // No antialiasing: the game draws everything into the post-processing chain's own buffers, which don't use it,
 // so it would only cost memory and bandwidth for the final full-screen copy. three.js needs WebGL 2, and without
@@ -63,8 +65,19 @@ loadOpening().then((opening) => {
   let elapsed = 0;
   let lastTime = performance.now();
   let drawn = false;
+  let due = 0; // when the next frame is due, under the frame cap
 
   renderer.setAnimationLoop((now) => {
+    // With the Video tab's frame cap, skip the screen's frames that come before the next one is due, with a little
+    // slack for their jitter: every other one at 60 Hz, three in four at 120, and two or three at 72 or 75 Hz, so
+    // it averages the cap on any screen. A late frame is made up for on the next one, but a slow stretch isn't made
+    // up for with a burst. Delta stays measured from the last frame drawn.
+    const least = game.frameTime * 1000;
+    if (least > 0) {
+      if (now < due - CAP_SLACK) return;
+      due = Math.max(due, now - least) + least;
+    }
+
     // Clamp delta so switching tabs doesn't make everything jump forward. The first frame's timestamp can come
     // before `lastTime`, so it's never allowed below zero either.
     const delta = clamp((now - lastTime) / 1000, 0, 0.1);

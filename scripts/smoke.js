@@ -1,5 +1,7 @@
 // A smoke test: runs the game headless in Chromium (WebGL in software, so slow but real) at a few scales, steers
-// it with the keyboard for a while, pauses, retries, and fails on any page error or an empty canvas. Then it saves
+// it with the keyboard for a while, pauses, retries, and fails on any page error or an empty canvas. Each tier is
+// driven on one of the Video tab's presets in turn (with the 30 fps cap on for Low), and the star fields have to
+// light the screen on every preset at every tier. Then it saves
 // a checkpoint, reloads, and checks the game carries on from exactly what was saved. It plays with `?profile`, and
 // prints how long each step of the frame took during the drive (see profile.js). Headless Chromium draws WebGL in
 // software, so `render` means little, but the game's own steps are timed for real.
@@ -19,7 +21,12 @@ import { createServer } from 'vite';
 const TIERS = process.argv.slice(2).map(Number);
 if (TIERS.length === 0) TIERS.push(0, 4, 10, 20);
 const SECONDS = 10;
-const MIN_LIT = 0.5; // percent of pixels the star fields light on their own
+const PRESETS = ['high', 'medium', 'low']; // the Video tab's
+// The least share of High's light the fields keep on a lighter preset, which brightens the stars it draws to make
+// up for the rest. They keep 0.7 to 0.95 of it, short of 1 since the canvas clips the brightest at white; without
+// the brightening, Low would keep about its `stars`, 0.45.
+const MIN_GLOW = 0.6;
+const MIN_LIT = 0.5; // percent of pixels the star fields light on their own, on High (scaled by `stars` on the others)
 const SHOTS = process.env.SMOKE_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -43,18 +50,25 @@ if (!chromium) {
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const url = server.resolvedUrls.local[0];
+const { QUALITY } = await server.ssrLoadModule('/src/config.js');
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = false;
 
 try {
-  for (const tier of TIERS) {
+  for (const [index, tier] of TIERS.entries()) {
+    const preset = PRESETS[index % PRESETS.length];
     const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
     // The Video tab's adapting off, as in docs/improvements.md's measurements: drawn in software, every frame is
-    // slow, so it would keep resizing the canvas, and those stalls would swamp every other step's numbers.
-    await page.addInitScript(() => localStorage.setItem('black-hole:no-adapt', '1'));
+    // slow, so it would keep resizing the canvas, and those stalls would swamp every other step's numbers. And a
+    // preset picked, so the first launch doesn't pick one itself from frames drawn in software.
+    await page.addInitScript((preset) => {
+      localStorage.setItem('black-hole:no-adapt', '1');
+      localStorage.setItem('black-hole:quality', preset);
+      localStorage.setItem('black-hole:cap', preset === 'low' ? '1' : '0');
+    }, preset);
 
     await page.goto(`${url}?profile${tier > 0 ? `&tier=${tier}` : ''}`);
     await page.waitForFunction(() => window.blackHole?.renderer.info.render.frame > 10, null, { timeout: 60000 });
@@ -63,33 +77,22 @@ try {
     // (slowly, in development) and before the drive takes you anywhere. The scene is drawn straight to the canvas
     // twice, with the fields and without them, and the fields have to light a share of the pixels themselves. So
     // a field shader that runs but draws nothing (as when an attribute format breaks it) fails, which a check of
-    // the whole picture can miss: the disks, bloom and backdrop light it anyway.
+    // the whole picture can miss: the disks, bloom and backdrop light it anyway. It's checked on every preset (a
+    // lighter one draws fewer stars, brighter), ending on the one this tier is driven on.
     await page.waitForTimeout(3000);
-    const lit = await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => {
-      const { renderer, scene, camera } = window.blackHole;
-      const canvas = renderer.domElement;
-      const probe = document.createElement('canvas');
-      probe.width = canvas.width;
-      probe.height = canvas.height;
-      const context = probe.getContext('2d');
-      const share = () => {
-        renderer.setRenderTarget(null);
-        renderer.render(scene, camera);
-        context.clearRect(0, 0, probe.width, probe.height);
-        context.drawImage(canvas, 0, 0);
-        const { data } = context.getImageData(0, 0, probe.width, probe.height);
-        let count = 0;
-        for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 60) count++;
-        return (100 * count) / (probe.width * probe.height);
-      };
-      const fields = scene.children.filter((object) => object.isPoints && object.geometry.attributes.aAlive && object.visible);
-      const all = share();
-      for (const field of fields) field.visible = false;
-      const without = share();
-      for (const field of fields) field.visible = true;
-      resolve(all - without);
-    })));
-    if (!(lit > MIN_LIT)) errors.push(`the star fields light ${lit.toFixed(2)}% of the pixels, expected over ${MIN_LIT}%`);
+    const lit = {};
+    for (const each of [...PRESETS.filter((other) => other !== preset), preset]) {
+      await page.evaluate((each) => window.blackHole.debug.quality(each), each);
+      await page.waitForTimeout(300);
+      lit[each] = await fieldLight(page);
+    }
+    if ((await page.evaluate(() => window.blackHole.debug.quality())) !== preset) errors.push(`the preset didn't go back to ${preset}`);
+    for (const [each, { share }] of Object.entries(lit)) {
+      const least = MIN_LIT * QUALITY[each].stars;
+      if (!(share > least)) errors.push(`on ${each}, the star fields light ${share.toFixed(2)}% of the pixels, expected over ${least.toFixed(2)}%`);
+      const glow = lit[each].light / lit.high.light;
+      if (!(glow > MIN_GLOW)) errors.push(`on ${each}, the star fields give ${glow.toFixed(2)} of High's light, expected over ${MIN_GLOW}`);
+    }
 
     // Drift around, boosting now and then, turning as we go, timing each frame from here on.
     await page.evaluate(() => window.blackHole.debug.profiler.reset());
@@ -120,7 +123,10 @@ try {
     const after = await frames();
     if (after <= before) errors.push(`no frames drawn after the retry (${before} → ${after})`);
 
-    console.log(`tier ${tier}: ${errors.length === 0 ? 'ok' : 'FAILED'} (${after} frames, the fields light ${lit.toFixed(2)}%)`);
+    const shares = PRESETS.map((each) => `${lit[each].share.toFixed(2)}% on ${each}`).join(', ');
+    const glow = PRESETS.map((each) => `${each} ${(lit[each].light / lit.high.light).toFixed(2)}`).join(', ');
+    console.log(`tier ${tier} on ${preset}${preset === 'low' ? ' at 30 fps' : ''}: ${errors.length === 0 ? 'ok' : 'FAILED'} (${after} frames)`);
+    console.log(`  the fields light ${shares}; their light against High's: ${glow}`);
     for (const error of errors) console.log(`  ${error}`);
     printProfile(profile);
     failed ||= errors.length > 0;
@@ -188,4 +194,42 @@ function compare(saved, back) {
   }
   for (const key of holes.keys()) if (!key.startsWith('core:')) errors.push(`hole ${key} did not come back`);
   return errors;
+}
+
+// What the star fields add to the picture on their own: `share`, the percent of the canvas's pixels they light,
+// and `light`, the linear light they add over every pixel's channels (clipped at white, so it reads a little low
+// for fewer, brighter stars). The scene is drawn straight to the canvas twice, with the fields and without them.
+function fieldLight(page) {
+  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => {
+    const { renderer, scene, camera } = window.blackHole;
+    const canvas = renderer.domElement;
+    const probe = document.createElement('canvas');
+    probe.width = canvas.width;
+    probe.height = canvas.height;
+    const context = probe.getContext('2d');
+    const linear = Array.from({ length: 256 }, (_, byte) => {
+      const value = byte / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    const share = () => {
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+      context.clearRect(0, 0, probe.width, probe.height);
+      context.drawImage(canvas, 0, 0);
+      const { data } = context.getImageData(0, 0, probe.width, probe.height);
+      let count = 0;
+      let light = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] + data[i + 1] + data[i + 2] > 60) count++;
+        light += linear[data[i]] + linear[data[i + 1]] + linear[data[i + 2]];
+      }
+      return { share: (100 * count) / (probe.width * probe.height), light };
+    };
+    const fields = scene.children.filter((object) => object.isPoints && object.geometry.attributes.aAlive && object.visible);
+    const all = share();
+    for (const field of fields) field.visible = false;
+    const without = share();
+    for (const field of fields) field.visible = true;
+    resolve({ share: all.share - without.share, light: all.light - without.light });
+  })));
 }

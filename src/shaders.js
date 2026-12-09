@@ -24,6 +24,7 @@ export const fieldVertexShader = /* glsl */ `
   uniform vec4 uWarps[MAX_WARPS]; // xyz: a roaming black hole · w: its reach
   uniform int uWarpCount;
   uniform float uFade; // this field's own: 1, dimming to 0 as you outgrow it
+  uniform float uDensity; // the share of stars drawn: 1, or less on a lighter preset (QUALITY in config.js)
 
   attribute vec3 aColor;
   attribute float aScale;
@@ -32,9 +33,20 @@ export const fieldVertexShader = /* glsl */ `
 
   varying vec3 vColor;
 
+  // A number in [0, 1) for each star, from its index in the field, so the same stars are drawn every frame.
+  float keep(uint x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return float(x >> 8u) / 16777216.0;
+  }
+
   void main() {
-    // Captured stars live on in an accretion disk; here they're moved outside the clip volume.
-    if (aAlive < 0.5) {
+    // Captured stars live on in an accretion disk; here they're moved outside the clip volume. On a lighter
+    // preset, so are all but a share of the rest, and those are brightened to make up.
+    if (aAlive < 0.5 || (uDensity < 1.0 && keep(uint(gl_VertexID)) >= uDensity)) {
       gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
       gl_PointSize = 0.0;
       vColor = vec3(0.0);
@@ -70,7 +82,7 @@ export const fieldVertexShader = /* glsl */ `
 
     // Points smaller than a pixel flicker as they move, so draw them one pixel wide and dimmer instead.
     gl_PointSize = max(size, 1.0);
-    vColor = aColor * (0.6 + 0.4 * twinkle) * min(size, 1.0) * (1.0 + glow) * uFade;
+    vColor = aColor * (0.6 + 0.4 * twinkle) * min(size, 1.0) * (1.0 + glow) * uFade / uDensity;
   }
 `;
 

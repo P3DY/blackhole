@@ -206,7 +206,7 @@ The HUD is deliberately sparse. Apart from the hints, nothing pops up during pla
 - **Settings:** a faint gear in the top-left corner opens a menu with tabs:
   - **Game:** Retry (**R**), with what it goes back to, and Start over.
   - **Sound:** switches for Sound, Music and Effects, and a choice of feeding sound. **M** toggles Sound.
-  - **Video:** the resolution (Sharp, Balanced or Fast: up to 2, 1.5 or 1 screen pixels per CSS pixel; touch screens start on Balanced), a Bloom switch, and Full screen where the browser offers it.
+  - **Video:** a quality preset, High, Medium or Low, which draws fewer stars (brightening the rest, so the sky glows as much), a lighter bloom and fewer lensed black holes on the lighter ones, and sets the resolution. Until you pick one, the first launch picks it from how fast its first few seconds run: High (Medium on touch screens), or lower if that's slow. A switch caps the game at 30 frames a second, for battery and heat. Then the resolution (Sharp, Balanced or Fast: up to 2, 1.5 or 1 screen pixels per CSS pixel), whether it drops while the frame rate does, a Bloom switch, and Full screen where the browser offers it. All of it is remembered.
   - **Touch** (touch screens only): how you steer (see [Touch controls](#touch-controls)).
 
 ## Touch controls
