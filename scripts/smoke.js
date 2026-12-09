@@ -1,5 +1,5 @@
 // A smoke test: runs the game headless in Chromium (WebGL in software, so slow but real) at a few scales, steers
-// it with the keyboard for a while, pauses, retries, and fails on any page error or an empty canvas. Each tier is
+// it with the keyboard for a while, opens the map, pauses, retries, and fails on any page error or an empty canvas. Each tier is
 // driven on one of the Video tab's presets in turn (with the 30 fps cap on for Low), and the star fields have to
 // light the screen on every preset at every tier. Then it saves
 // a checkpoint, reloads, and checks the game carries on from exactly what was saved, then does the same for what
@@ -52,7 +52,7 @@ if (!chromium) {
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-const { QUALITY } = await server.ssrLoadModule('/src/config.js');
+const { CAMERA_DISTANCE, QUALITY } = await server.ssrLoadModule('/src/config.js');
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = false;
 
@@ -108,6 +108,40 @@ try {
       await page.keyboard.up(key);
       await page.keyboard.up('Shift');
     }
+
+    // Zoom out with the wheel, then hold the look key long enough to open the map, drifting meanwhile: the camera has
+    // to pull out and up, then glide back to that zoom once it's let go. Then two taps of the look key glide it to
+    // the default view. Timed with the rest. Each glide is waited for rather than timed: in software WebGL on CI, a
+    // frame can take a third of a second, and each counts for at most 0.1 s (see main.js).
+    const view = () => page.evaluate(() => window.blackHole.debug.camera());
+    const until = (test) =>
+      page.waitForFunction(test, null, { timeout: 30000, polling: 100 }).then(
+        () => true,
+        () => false,
+      );
+    await page.mouse.move(480, 300); // over you, so the cursor doesn't steer
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(1000);
+    const zoomed = await view();
+    await page.keyboard.down('KeyW');
+    await page.keyboard.down('Tab');
+    const opened = await until(() => window.blackHole.debug.camera().distance > 60);
+    const open = await view();
+    await page.keyboard.up('Tab');
+    await until(() => !window.blackHole.debug.camera().map);
+    await page.keyboard.up('KeyW');
+    const back = await view();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await until(() => window.blackHole.debug.camera().map);
+    await until(() => !window.blackHole.debug.camera().map);
+    const reset = await view();
+    if (!(opened && open.map && open.elevation > 1.1)) errors.push(`the map didn't open: ${JSON.stringify(open)}`);
+    if (!(zoomed.distance > CAMERA_DISTANCE + 1)) errors.push(`the wheel didn't zoom out: ${JSON.stringify(zoomed)}`);
+    if (back.map || Math.abs(back.distance / zoomed.distance - 1) > 0.02) {
+      errors.push(`the camera didn't come back from the map to ${zoomed.distance.toFixed(2)}: ${JSON.stringify(back)}`);
+    }
+    if (reset.map || Math.abs(reset.distance - CAMERA_DISTANCE) > 0.05) errors.push(`a double tap didn't reset the camera: ${JSON.stringify(reset)}`);
 
     const profile = await page.evaluate(() => window.blackHole.profile);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `tier-${tier}.png`) });

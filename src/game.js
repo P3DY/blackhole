@@ -45,6 +45,7 @@ import { createJets } from './jets.js';
 import { createCapture } from './capture.js';
 import { createRivals } from './rivals.js';
 import { createCompass } from './compass.js';
+import { createMap } from './map.js';
 import { createPost } from './post.js';
 import { createHud } from './hud.js';
 import { createHints } from './hints.js';
@@ -165,6 +166,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const reachRing = new THREE.Mesh(ringGeometry, ringMaterial('#cfe0ff'));
   reachRing.visible = false;
   scene.add(reachRing);
+  // On the map, a dashed ring in the compass's warm white around the galaxy it points to.
+  const targetRing = new THREE.Mesh(ringGeometry, ringMaterial('#f2dcb8'));
+  targetRing.material.uniforms.uDashes.value = 2 * RINGS.dashes;
+  targetRing.visible = false;
+  scene.add(targetRing);
 
   const slots = new Array(MAX_HOLES).fill(null);
   const holes = []; // every black hole with a slot: you first, so you win ties over stars
@@ -310,7 +316,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     fieldUniforms.uSize.value = STAR_SIZE * ratio;
     disk.points.material.uniforms.uSize.value = STAR_SIZE * ratio;
     jets.points.material.uniforms.uSize.value = STAR_SIZE * ratio;
-    for (const ring of [reachRing, ...rings]) if (ring) ring.material.uniforms.uWidth.value = RINGS.width * ratio;
+    for (const ring of [reachRing, targetRing, ...rings]) if (ring) ring.material.uniforms.uWidth.value = RINGS.width * ratio;
   }
 
   // --- Input --------------------------------------------------------------------
@@ -330,10 +336,6 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // Seconds R has been held while you're alive, or -1 when it isn't. Retrying mid-game takes a hold (RETRY_HOLD),
   // so a stray press doesn't throw the run away. Once you've been swallowed, a press does it.
   let retryHeld = -1;
-  // Real seconds the look key (Tab, or a touch held on the mass readout) has been held, or 0 while it isn't. For now
-  // it only shows the HUD's labels and the compass; the map planned in docs/improvements.md would take over from a
-  // longer hold.
-  let lookHeld = 0;
 
   function onKeyDown(event) {
     if (!HANDLED_KEYS.has(event.code)) return;
@@ -343,6 +345,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     event.preventDefault();
     pressed.add(event.code);
     if (event.repeat) return;
+    if (KEYS.look.includes(event.code)) map.press(true); // toward a double tap, the camera reset
     if (KEYS.retry.includes(event.code)) {
       if (player.state === 'alive') retryHeld = 0;
       else retry();
@@ -351,6 +354,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     if (KEYS.pause.includes(event.code)) paused = !paused;
   }
   const onKeyUp = (event) => {
+    if (KEYS.look.includes(event.code) && pressed.has(event.code)) map.press(false);
     pressed.delete(event.code);
     if (KEYS.retry.includes(event.code)) retryHeld = -1;
   };
@@ -404,7 +408,14 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     },
   });
 
-  const pointer = createPointer({ camera, controls, element: renderer.domElement, settings, lookElement: hud.lookElement });
+  const pointer = createPointer({
+    camera,
+    controls,
+    element: renderer.domElement,
+    settings,
+    lookElement: hud.lookElement,
+    onLookPress: (down) => player.state === 'alive' && map.press(down),
+  });
 
   // On phones: a buzz in your hand for what happens near you (in the Touch tab), and the screen kept awake while
   // you play, since steering by tilt never touches it.
@@ -412,6 +423,9 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const wakeLock = createWakeLock();
 
   const hints = createHints({ controls });
+
+  // The map, on the look key held longer: the camera pulls out over the scene and names what's around.
+  const map = createMap({ camera, controls, drawSize, eachGalaxy, holes, player, ring: targetRing });
 
   // The last checkpoint is kept across reloads too, and the game picks up from it when it starts.
   const saves = createSaves();
@@ -548,7 +562,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       stats: { ...stats },
       visited: [...visited],
       won,
-      view: new THREE.Vector3().subVectors(camera.position, controls.target),
+      view: map.resting(new THREE.Vector3().subVectors(camera.position, controls.target), cameraScale),
       cameraScale,
     };
   }
@@ -657,6 +671,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     hints.reset();
     pointer.recentre();
     compass.reset();
+    map.reset();
     timeScale = 1;
     audio.reset();
   }
@@ -874,6 +889,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     quality: (key) => (key ? graphics.pick(key) : graphics.preset),
     // Whether the screen's wake lock is held now.
     awake: () => wakeLock.held,
+    // The camera's distance from you in reach radii and its height over the plane in radians, and whether the map
+    // has it (see map.js).
+    camera: () => {
+      const view = new THREE.Vector3().subVectors(camera.position, controls.target);
+      return { distance: view.length() / cameraScale, elevation: Math.asin(view.y / view.length()), map: map.moving };
+    },
   };
   // Every shader is compiled now, while the game loads. Otherwise the rings' would wait until the first one shows,
   // and on a phone compiling it stalls that frame, just as a black hole comes near. compile() includes hidden
@@ -1045,16 +1066,21 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       if (pending && safe) saveCheckpoint(pending);
       profiler?.mark('rings');
 
-      // --- Camera: follow, and zoom out as you grow (keeping the user's orbit and zoom) ---
+      // --- Camera: follow, and zoom out as you grow (keeping the user's orbit and zoom), unless the map has it ---
+      // The look key (Tab, or a touch held on the mass readout) shows the HUD's labels and the compass; held longer,
+      // the map; tapped twice, it resets the camera (map.js).
+      const look = isDown(KEYS.look) || pointer.looking;
+      map.update(realDelta, { look, alive: playing });
       const focus = player.state === 'gone' ? survivorOf(player) : player;
       const viewTarget = REACH * survivorOf(player).shadow;
       const nextScale = damp(cameraScale, viewTarget, 2, delta);
       offset.subVectors(camera.position, controls.target).multiplyScalar(nextScale / cameraScale);
       cameraScale = nextScale;
+      map.steer(offset, cameraScale, realDelta);
       controls.target.copy(focus.position);
       camera.position.copy(focus.position).add(offset);
       controls.minDistance = cameraScale * 2.5;
-      controls.maxDistance = cameraScale * 40;
+      controls.maxDistance = cameraScale * Math.max(40, map.farthest);
       // The clip planes and the backdrop grow with you too, so the view works the same at every size.
       const near = 0.25 * cameraScale;
       const far = Math.max(5000, 600 * cameraScale);
@@ -1079,11 +1105,13 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       profiler?.mark('camera');
 
       if (player.state !== 'alive') danger = 0;
-      const look = isDown(KEYS.look) || pointer.looking;
-      lookHeld = look ? lookHeld + realDelta : 0;
-      hud.update({ camera, player, holes, danger, compass: compass.shown(), starving: compass.starving, look });
+      const target = compass.shown();
+      hud.update({ camera, player, holes, danger, compass: target, starving: compass.starving, look });
       profiler?.mark('hud');
-      timeScale = hints.update(frameDelta, { camera, player, holes, touch: pointer.mode });
+      map.label(target);
+      profiler?.mark('map');
+      // Slowed moments and the map both slow the game, and together slow it the more.
+      timeScale = hints.update(frameDelta, { camera, player, holes, touch: pointer.mode, guided: map.moving }) * map.timeScale;
       profiler?.mark('hints');
       graphics.update();
       profiler?.mark('video');
@@ -1117,6 +1145,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       graphics.dispose();
       hud.dispose();
       hints.dispose();
+      map.dispose();
       settings.dispose();
       post.dispose();
       disposeObject(scene);

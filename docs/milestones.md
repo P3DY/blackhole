@@ -63,7 +63,7 @@ Before phase 1 adds systems as big as the rival AI. Move the rival AI and one or
 
 ### M6 · The map
 
-Status: Todo
+Status: Done
 
 [The map on the look key held longer](improvements.md#gameplay-and-ux), which is also the camera reset.
 

@@ -1,0 +1,70 @@
+/* The map's names (map.js), over the places and rivals in view while the look key is held long. Under the HUD and
+   the hints; the whole layer fades in and out with the map, set from map.js. */
+
+.bh-map {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A place's name, in the place names' warm white and their spaced capitals, centred over it. Each eases in and out
+   on its own as it comes into view or makes way for another. Only opacity changes, so reduced motion keeps it. */
+.bh-map-name {
+  position: fixed;
+  top: 0;
+  left: 0;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #e9dcc6;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.95);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  will-change: transform;
+}
+
+.bh-map-name.show {
+  opacity: 0.75;
+}
+
+/* A place mostly eaten out: there's little left to go back for. */
+.bh-map-name.eaten.show {
+  opacity: 0.28;
+}
+
+/* Where the compass points: brighter, in its warm tint, between two of its chevrons. */
+.bh-map-name.target {
+  color: #f2dcb8;
+}
+
+.bh-map-name.target.show {
+  opacity: 1;
+}
+
+.bh-map-name.target::before {
+  content: '› ';
+}
+
+.bh-map-name.target::after {
+  content: ' ‹';
+}
+
+/* Rivals, by name and in the color of their side of you, as the edge arrows' labels are. */
+.bh-map-name.threat,
+.bh-map-name.prey {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+.bh-map-name.threat {
+  color: #ffb3a8;
+}
+
+.bh-map-name.prey {
+  color: #b6efff;
+}
