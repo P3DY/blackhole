@@ -146,6 +146,16 @@ export function createMap({ camera, controls, drawSize, eachGalaxy, holes, playe
       return state !== 'idle';
     },
 
+    // Whether the map is open or opening, and whether the camera reset's glide is under way: the look key's lessons
+    // (hints.js) are done once you've used each.
+    get open() {
+      return state === 'open';
+    },
+
+    get resetting() {
+      return state === 'back' && home === DEFAULT_VIEW;
+    },
+
     // How far out the camera may be, in reach radii, while the map has it: OrbitControls would clamp it otherwise.
     get farthest() {
       return state === 'idle' ? 0 : MAP.distance;

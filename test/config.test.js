@@ -3,10 +3,13 @@ import {
   CHECKPOINT,
   BOOST,
   BOOST_COST,
+  CAMERA_DISTANCE,
+  CAMERA_FARTHEST,
   CORE_MASS,
   HAWKING,
   HUNT_PREY,
   HUNT_TIME,
+  LESSONS,
   MAX_HOLES,
   MAX_LENSES,
   MAX_WARPS,
@@ -43,6 +46,13 @@ describe('config', () => {
     expect(MAP.elevation).toBeLessThanOrEqual(Math.PI / 2 - 0.15);
     // A tap toward the camera reset has to end before the map would open.
     expect(MAP.tap).toBeLessThan(MAP.hold);
+  });
+
+  // The camera reset's lesson (hints.js) shows once you've zoomed out past LESSONS.zoom times the default distance,
+  // so that has to be further out than the default and within how far you can zoom out yourself.
+  it('lets you zoom out far enough to be shown the camera reset', () => {
+    expect(LESSONS.zoom).toBeGreaterThan(1);
+    expect(LESSONS.zoom * CAMERA_DISTANCE).toBeLessThan(CAMERA_FARTHEST * 0.8);
   });
 
   it('lets you escape every hunt by boosting', () => {

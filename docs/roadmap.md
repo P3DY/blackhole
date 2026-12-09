@@ -34,7 +34,7 @@ In order. Each phase needs the one before it, apart from phase 3, which can star
 Most of this is already planned in [improvements.md](improvements.md):
 
 - **Phones.** Everything under [Phones and an Android build](improvements.md#phones-and-an-android-build) and the [phone performance](improvements.md#phones) work. A wrapped build runs on the same engine as the mobile browser, so none of the store builds play better until this is done.
-- **The interface.** The compass already shows only while you starve, and the labels and the map on the look key; what's left is teaching the look key, and the violet blend between red and blue ([Gameplay and UX](improvements.md#gameplay-and-ux)). The new systems below lean on the map and the look key to show detail on request.
+- **The interface.** The compass already shows only while you starve, and the labels and the map on the look key; the look key is taught when it first helps; what's left is the violet blend between red and blue ([Gameplay and UX](improvements.md#gameplay-and-ux)). The new systems below lean on the map and the look key to show detail on request.
 - **Saves that last.** The [save gap](improvements.md#robustness): once players keep saves across updates, a change to `cosmos.js` could unpack old cell deltas onto the wrong stars. Every phase below changes the checkpoint's shape, so close this before the first public build.
 - **Gamepads** (in improvements.md), since Steam and the Steam Deck expect them.
 

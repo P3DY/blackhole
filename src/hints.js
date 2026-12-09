@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOOST, LESSONS, REACH, RINGS, SLOW_MOTION, STORAGE, THRUST } from './config.js';
+import { BOOST, CAMERA_DISTANCE, LESSONS, REACH, RINGS, SLOW_MOTION, STORAGE, THRUST } from './config.js';
 import { dangerRadius, planarDistance } from './holes.js';
 import { readChoice, readFlag, reducedMotion, writeChoice, writeFlag } from './settings.js';
 import './hints.css';
@@ -8,10 +8,14 @@ const { clamp, smoothstep } = THREE.MathUtils;
 
 // The control lessons, in the order they're taught.
 const ORDER = ['drift', 'boost', 'look'];
+// The look key's lessons, which don't follow them: each waits for the moment it helps (see LESSONS in config.js).
+// Holding the key opens the map, and tapping it twice resets the camera.
+const LOOK_ORDER = ['map', 'reset'];
 
 // Progress is remembered across reloads, as checkpoints are: how many lessons are done, and each moment seen.
 const LESSON_STORAGE = `${STORAGE}:lessons`;
 const momentStorage = (kind) => `${STORAGE}:seen-${kind}`;
+const learnedStorage = (key) => `${STORAGE}:learned-${key}`;
 
 // What time slows down for, the first time each happens: nearing a black hole heavier than you, or a lighter one.
 const MOMENTS = {
@@ -25,6 +29,11 @@ const mouse = (button) =>
   `<svg class="bh-mouse ${button}" viewBox="0 0 24 36" aria-hidden="true"><path class="bh-button" d="${
     button === 'left' ? 'M12 1.5A10.5 10.5 0 0 0 1.5 12v2H12z' : 'M12 1.5A10.5 10.5 0 0 1 22.5 12v2H12z'
   }" /><rect x="1" y="1" width="22" height="34" rx="11" /><path d="M12 1v13M1 14h22" /></svg>`;
+// The look key on a keyboard (KEYS.look), and on a touch screen a fingertip on the mass readout, which hints.css
+// places from `--look-x` and `--look-y` (set by placeAtReadout()), with its caption tucked under the readout.
+const TAB = '<kbd class="bh-tab">Tab</kbd>';
+const atReadout = (caption, note) =>
+  `<div class="bh-at"><i class="bh-finger"></i><div class="bh-caption">${caption}<small>${note}</small></div></div>`;
 const dock = (glyphs, caption, note) =>
   `<div class="bh-dock">${glyphs ? `<div class="bh-glyphs">${glyphs}</div>` : ''}<div class="bh-caption">${caption}${
     note ? `<small>${note}</small>` : ''
@@ -70,19 +79,28 @@ const LESSON_HTML = {
       <div class="bh-pair"><i class="bh-finger"></i><i class="bh-finger"></i></div>
       ${dock('', 'look around')}
     </div>`,
+  map: `
+    <div class="bh-desk">${dock(TAB, 'map', 'hold')}</div>
+    <div class="bh-touch">${atReadout('map', 'hold here')}</div>`,
+  reset: `
+    <div class="bh-desk">${dock(TAB, 'reset view', 'tap twice')}</div>
+    <div class="bh-touch">${atReadout('reset view', 'tap twice')}</div>`,
 };
 
 // Teaches the game as you play, with no intro. Each control is a looping gesture that fades in and out until
-// you've used it, and the first time you near a heavier or a lighter black hole, time all but stops while a
+// you've used it (the look key's when it first helps: see LOOK_ORDER), and the first time you near a heavier or a lighter black hole, time all but stops while a
 // label explains it. It keeps its own DOM and progress, which survives a restart and a reload (in localStorage).
 //
 // update() returns the time scale for the next frame, and `focus` names the black hole being explained, so
 // the game can light it up.
-export function createHints({ controls }) {
+//
+// `lookElement` is the mass readout, the look key on a touch screen, where its lessons are drawn.
+export function createHints({ controls, lookElement }) {
   const root = document.createElement('div');
   root.className = 'bh-hints';
   root.innerHTML = `
     ${ORDER.map((key) => `<div class="bh-lesson" data-lesson="${key}">${LESSON_HTML[key]}</div>`).join('')}
+    ${LOOK_ORDER.map((key) => `<div class="bh-lesson${key === 'reset' ? ' quiet' : ''}" data-lesson="${key}">${LESSON_HTML[key]}</div>`).join('')}
     <div class="bh-callout"><b></b><span></span></div>
     <div class="bh-tag">your reach</div>`;
   // Under the HUD, so the bars don't hide your mass.
@@ -104,6 +122,14 @@ export function createHints({ controls }) {
   // The lesson being taught: the ones before it are done.
   let current = Number(readChoice(LESSON_STORAGE, ORDER.map((_, i) => String(i)).concat(String(ORDER.length)), '0'));
   let waited = 0; // seconds since the one before it was done
+  // The look key's lessons: whether each is learned, and for how many seconds its moment has lasted.
+  const looks = LOOK_ORDER.map((key) => ({
+    key,
+    element: root.querySelector(`[data-lesson="${key}"]`),
+    learned: readFlag(learnedStorage(key)),
+    ready: 0,
+  }));
+  const [mapLesson, resetLesson] = looks;
   let azimuth = null; // the camera's angles last frame, to measure how far you've turned it
   let polar = 0;
 
@@ -133,6 +159,13 @@ export function createHints({ controls }) {
     if (player.boosting) used.boost += delta;
   }
 
+  // A lesson you've just done: if it was showing, it flares and fades from wherever its pulse was.
+  function retire(element) {
+    if (!element.classList.contains('active')) return;
+    element.style.setProperty('--from', getComputedStyle(element).opacity);
+    element.classList.replace('active', 'done');
+  }
+
   // Shows the current lesson while `free`, and moves on once you've done enough of it.
   function teach(delta, free) {
     const lesson = lessons[current];
@@ -140,11 +173,7 @@ export function createHints({ controls }) {
     const { element } = lesson;
 
     if (used[lesson.key] >= LESSONS[lesson.key]) {
-      // Done: if it was showing, it flares and fades from wherever its pulse was.
-      if (element.classList.contains('active')) {
-        element.style.setProperty('--from', getComputedStyle(element).opacity);
-        element.classList.replace('active', 'done');
-      }
+      retire(element);
       current++;
       writeChoice(LESSON_STORAGE, String(current));
       waited = 0;
@@ -152,6 +181,51 @@ export function createHints({ controls }) {
     }
     waited += delta;
     element.classList.toggle('active', free && waited >= LESSONS.wait);
+  }
+
+  // Where the touch versions of the look key's lessons are drawn: a fingertip on the mass, right of the middle of
+  // the readout's first line (it's right-aligned). Read as one shows, and as the window changes size.
+  function placeAtReadout() {
+    if (!lookElement) return;
+    const box = lookElement.getBoundingClientRect();
+    if (box.width === 0) return;
+    root.style.setProperty('--look-x', `${(box.right - 44).toFixed(1)}px`);
+    root.style.setProperty('--look-y', `${(box.top + Math.min(26, box.height / 2)).toFixed(1)}px`);
+  }
+  window.addEventListener('resize', placeAtReadout);
+
+  function learn(lesson) {
+    if (lesson.learned) return;
+    lesson.learned = true;
+    writeFlag(learnedStorage(lesson.key), true);
+    retire(lesson.element);
+  }
+
+  // The look key's lessons. Each is learned once you've done what it shows, whether or not it ever came up, and
+  // shows once its moment has lasted LESSONS.wait seconds while you're `free` and no control lesson is showing,
+  // which takes the screen first. The map's moment is the compass turning up because you're starving; the reset's,
+  // once you've opened the map, is the camera zoomed well out while the map isn't moving it.
+  function cue(delta, free, { starving, zoom, map }) {
+    if (map.open) learn(mapLesson);
+    if (map.resetting) learn(resetLesson);
+    const busy = lessons[current]?.element.classList.contains('active') ?? false;
+    const due = {
+      map: starving,
+      reset: mapLesson.learned && !map.moving && zoom > LESSONS.zoom * CAMERA_DISTANCE,
+    };
+    let shown = false; // one at a time
+    for (const lesson of looks) {
+      if (lesson.learned) continue;
+      lesson.ready = due[lesson.key] ? lesson.ready + delta : 0;
+      const show = free && !busy && !shown && lesson.ready >= LESSONS.wait;
+      const { classList } = lesson.element;
+      if (show && !classList.contains('active')) {
+        placeAtReadout();
+        classList.remove('done');
+      }
+      classList.toggle('active', show);
+      shown ||= show;
+    }
   }
 
   function onScreen(position, camera) {
@@ -252,18 +326,26 @@ export function createHints({ controls }) {
     },
 
     // Every frame, after the camera has moved, with the frame's real (unscaled) delta. `holes[i].edible` must be
-    // up to date, `touch` is the touch mode in use, and `guided` whether the game turned the camera this frame (the
-    // map), which doesn't count as you looking around. Returns the time scale for the next frame.
-    update(delta, { camera, player, holes, touch, guided = false }) {
+    // up to date, `touch` is the touch mode in use, and `map` the map (map.js): its `moving` says whether the game
+    // turned the camera this frame, which doesn't count as you looking around, and `open` and `resetting` whether
+    // you're using the look key. `starving` is whether the compass is showing because you're starving, and `zoom`
+    // the camera's distance from you in reach radii. Returns the time scale for the next frame.
+    update(delta, { camera, player, holes, touch, map, starving = false, zoom = CAMERA_DISTANCE }) {
       if (root.dataset.touch !== touch) root.dataset.touch = touch;
       clock += delta;
       const alive = player.state === 'alive';
       const turn = turned();
-      if (!guided) used.look += turn;
+      if (!map.moving) used.look += turn;
       if (alive) practise(delta, player);
       if (alive && !moment) watch(player, holes, camera);
       teach(delta, alive && !moment);
+      cue(delta, alive && !moment, { starving, zoom, map });
       return moment ? play(delta, player, camera) : 1;
+    },
+
+    // Which of the look key's lessons are learned, for the console (window.blackHole.debug).
+    get learned() {
+      return Object.fromEntries(looks.map(({ key, learned }) => [key, learned]));
     },
 
     // A restart ends any moment, but what you've learned stays learned.
@@ -273,6 +355,7 @@ export function createHints({ controls }) {
     },
 
     dispose() {
+      window.removeEventListener('resize', placeAtReadout);
       root.remove();
       letterbox.remove();
     },

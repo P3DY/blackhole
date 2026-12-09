@@ -5,6 +5,7 @@ import {
   BOOST_COST,
   CAMERA_DISTANCE,
   CAMERA_ELEVATION,
+  CAMERA_FARTHEST,
   CHECKPOINT,
   CORE_NAMES,
   COSMOS,
@@ -422,7 +423,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const haptics = createHaptics({ settings, page: pointer.page });
   const wakeLock = createWakeLock();
 
-  const hints = createHints({ controls });
+  const hints = createHints({ controls, lookElement: hud.lookElement });
 
   // The map, on the look key held longer: the camera pulls out over the scene and names what's around.
   const map = createMap({ camera, controls, drawSize, eachGalaxy, holes, player, ring: targetRing });
@@ -895,6 +896,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       const view = new THREE.Vector3().subVectors(camera.position, controls.target);
       return { distance: view.length() / cameraScale, elevation: Math.asin(view.y / view.length()), map: map.moving };
     },
+    // Which of the look key's lessons are learned (hints.js).
+    lessons: () => hints.learned,
   };
   // Every shader is compiled now, while the game loads. Otherwise the rings' would wait until the first one shows,
   // and on a phone compiling it stalls that frame, just as a black hole comes near. compile() includes hidden
@@ -1077,10 +1080,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       offset.subVectors(camera.position, controls.target).multiplyScalar(nextScale / cameraScale);
       cameraScale = nextScale;
       map.steer(offset, cameraScale, realDelta);
+      const zoom = offset.length() / cameraScale; // in reach radii, for the camera reset's lesson
       controls.target.copy(focus.position);
       camera.position.copy(focus.position).add(offset);
       controls.minDistance = cameraScale * 2.5;
-      controls.maxDistance = cameraScale * Math.max(40, map.farthest);
+      controls.maxDistance = cameraScale * Math.max(CAMERA_FARTHEST, map.farthest);
       // The clip planes and the backdrop grow with you too, so the view works the same at every size.
       const near = 0.25 * cameraScale;
       const far = Math.max(5000, 600 * cameraScale);
@@ -1111,7 +1115,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       map.label(target);
       profiler?.mark('map');
       // Slowed moments and the map both slow the game, and together slow it the more.
-      timeScale = hints.update(frameDelta, { camera, player, holes, touch: pointer.mode, guided: map.moving }) * map.timeScale;
+      const starving = compass.starving && target !== null; // the compass is up because you're starving
+      timeScale = hints.update(frameDelta, { camera, player, holes, touch: pointer.mode, map, starving, zoom }) * map.timeScale;
       profiler?.mark('hints');
       graphics.update();
       profiler?.mark('video');

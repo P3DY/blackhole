@@ -72,7 +72,7 @@ Status: Done
 
 ### M7 · Teaching the look key
 
-Status: Todo
+Status: Done
 
 Nothing teaches the look key, so the labels, the map and the camera reset are only found by reading the docs. A lesson for it in `hints.js`, on desktop and on touch screens, shown when it first helps rather than straight after the control lessons ([Keeping it immersive](gameplay.md#keeping-it-immersive): only when it matters).
 

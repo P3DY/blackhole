@@ -38,6 +38,7 @@ export const BOOST_COST = 0.015;
 // its mass). Against a black hole your own size, that beats your thrust inside 2.5 S: the point of no return.
 export const PULL = 187;
 export const CAMERA_DISTANCE = 8; // in reach radii
+export const CAMERA_FARTHEST = 40; // in reach radii: as far as you can zoom out yourself (the map goes further)
 export const CAMERA_ELEVATION = 0.9; // radians above the galactic plane
 
 // --- Checkpoints ------------------------------------------------------------------
@@ -257,7 +258,12 @@ export const AUDIO = { master: 0.8, music: 0.5, ambience: 0.6, effects: 0.8, fee
 // gestures (drift, then boost, then look around), each `wait` seconds after the one before it is done, until
 // you've drifted for `drift` seconds at full thrust, boosted for `boost` seconds and turned the camera through
 // `look` radians. Whatever you've already done counts, so a lesson you don't need never shows.
-export const LESSONS = { wait: 1.5, drift: 1.2, boost: 0.8, look: 0.8 };
+//
+// The look key's two lessons wait for the moment they help instead. Holding it for the map is shown while the compass
+// is up because you're starving, and is done once you've opened the map. Tapping it twice to reset the camera is a
+// quieter cue, shown after that while you've zoomed out past `zoom` times CAMERA_DISTANCE, and done once you've used
+// it. Each shows once its moment has lasted `wait` seconds, and only while no control lesson is showing.
+export const LESSONS = { wait: 1.5, drift: 1.2, boost: 0.8, look: 0.8, zoom: 2.5 };
 // The first time you near a black hole heavier than you (within `heavier` of its danger radii while closing
 // in, or half that regardless) and the first time you near a lighter one (within `lighter` of your reach
 // radii, on screen), time slows to `scale` while a label explains it. In real seconds: `ease` to slow down,
