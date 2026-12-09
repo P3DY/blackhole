@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHECKPOINT,
   BOOST,
   BOOST_COST,
   CORE_MASS,
@@ -49,5 +50,12 @@ describe('config', () => {
       expect(presets[i].lenses).toBeLessThanOrEqual(presets[i - 1].lenses);
       expect(presets[i].bloom).toBeLessThanOrEqual(presets[i - 1].bloom);
     }
+  });
+
+  it('stores where you are on leaving by a looser rule than a checkpoint, but not too loose', () => {
+    // Under `safe`, so it works while you're eating a galaxy; well over 1 danger radius, where you can't get away.
+    expect(CHECKPOINT.leaveSafe).toBeLessThan(CHECKPOINT.safe);
+    expect(CHECKPOINT.leaveSafe).toBeGreaterThanOrEqual(1.5);
+    expect(CHECKPOINT.leaveGap).toBeGreaterThan(0);
   });
 });

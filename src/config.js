@@ -46,9 +46,10 @@ export const CAMERA_ELEVATION = 0.9; // radians above the galactic plane
 // nothing heavier within `safe` of its danger radii, and no rival hunting you. So a retry never starts you
 // somewhere you can't get away from.
 //
-// Hiding or closing the page also stores where you are for the next visit, if it's just as safe, unless something
-// was stored less than `leave` seconds of game time ago.
-export const CHECKPOINT = { safe: 8, leave: 2 };
+// Hiding or closing the page also stores where you are for the next visit, by a looser rule: nothing heavier
+// within `leaveSafe` of its danger radii, and no rival hunting you. The next visit starts paused there. It isn't
+// stored again within `leaveGap` seconds of game time of the last thing stored.
+export const CHECKPOINT = { safe: 8, leaveSafe: 2, leaveGap: 2 };
 
 // --- Rivals -----------------------------------------------------------------------
 

@@ -158,7 +158,7 @@ try {
     errors.push(...compare(saved, back));
 
     // Hiding the page stores where you are, and the next visit carries on from there rather than the checkpoint.
-    // Long enough in game time (which runs slow headless) for leave() to store it, CHECKPOINT.leave being 2 s, and
+    // Long enough in game time (which runs slow headless) for leave() to store it, CHECKPOINT.leaveGap being 2 s, and
     // at a moment when it's safe, since it stores nothing otherwise.
     await page.keyboard.down('KeyD');
     await page.keyboard.down('KeyW');
@@ -166,7 +166,7 @@ try {
     await page.keyboard.up('KeyW');
     await page.keyboard.up('KeyD');
     await page
-      .waitForFunction(() => window.blackHole.debug.safe().safe, null, { timeout: 30000 })
+      .waitForFunction(() => window.blackHole.debug.safe().leavable, null, { timeout: 30000 })
       .catch(() => errors.push('it never became safe to store where you are'));
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
