@@ -289,7 +289,7 @@ function printProfile(profile) {
 }
 
 // What differs between a checkpoint as saved and the game straight after restoring it, both as described by
-// game.js's describe(). A core the streamer hasn't built again (or a new one it has) doesn't count, since which
+// summarize() in save.js. A core the streamer hasn't built again (or a new one it has) doesn't count, since which
 // cells are around you depends on more than where you are.
 function compare(saved, back) {
   if (!back) return ['the reloaded page did not carry on from the checkpoint'];

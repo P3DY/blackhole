@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_VERSION, fits } from '../src/save.js';
+import { SAVE_VERSION, fits, summarize } from '../src/save.js';
 
 const counts = [10, 17];
 const checkpoint = () => ({
@@ -43,5 +43,38 @@ describe('fits', () => {
     const saved = stored();
     saved.checkpoint.holes = [{ key: 'rival:x' }];
     expect(fits(saved, shape)).toBe(false);
+  });
+});
+
+describe('summarize', () => {
+  const full = () => ({
+    ...checkpoint(),
+    cosmos: new Map([['cell:7:2', { fields: [{ remaining: 5 }, null], core: { gone: false, mass: 3 }, rival: true }]]),
+    holes: [
+      { key: 'rival:a', state: 'alive', mass: 2.123456789123, position: { x: 1, y: 0, z: -2 } },
+      { key: 'player', state: 'falling', mass: 1, position: { x: 0.5, y: 0, z: 0.25 } },
+    ],
+    disk: { count: 2, positions: new Float32Array([1, 2, 3, 4, 5, 6]) },
+    visited: ['opening:1', 'opening:0'],
+    won: false,
+  });
+
+  it('reads the same once IndexedDB has stored and given it back', () => {
+    expect(summarize(structuredClone(full()))).toEqual(summarize(full()));
+  });
+
+  it('does not depend on which slot each black hole had', () => {
+    const reordered = full();
+    reordered.holes.reverse();
+    expect(summarize(reordered)).toEqual(summarize(full()));
+  });
+
+  it('notices an eaten star and a moved black hole', () => {
+    const eaten = full();
+    eaten.fields[1].eaten[0] = 1;
+    expect(summarize(eaten).fields).not.toEqual(summarize(full()).fields);
+    const moved = full();
+    moved.holes[0].position.x += 1e-3;
+    expect(summarize(moved).holes).not.toEqual(summarize(full()).holes);
   });
 });

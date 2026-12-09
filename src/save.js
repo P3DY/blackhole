@@ -34,6 +34,25 @@ export function fits(saved, { seed, counts }) {
   );
 }
 
+// A checkpoint summed up as plain JSON, for the smoke test to compare what was saved with what a reload brought
+// back: each opening field's stars left and a checksum of its bits, each cell delta's fields left, core and rival,
+// each black hole's key, state, mass and place (to 9 digits, and sorted, since slots can change), the disk's count
+// and a checksum of its positions, the stats, the places named and whether you've won.
+export function summarize({ fields, cosmos, holes, disk, stats, visited, won }) {
+  const sum = (bytes) => bytes.reduce((total, byte, i) => (total + byte * (i + 1)) % 1000003, 0);
+  return {
+    fields: fields.map(({ eaten, remaining }) => [remaining, sum(eaten)]),
+    cosmos: [...cosmos].map(([key, delta]) => [key, delta.fields.map((field) => field?.remaining ?? null), delta.core, delta.rival]).sort(),
+    holes: holes
+      .map((hole) => [hole.key, hole.state, +hole.mass.toPrecision(9), +hole.position.x.toPrecision(9), +hole.position.z.toPrecision(9)])
+      .sort(),
+    disk: [disk.count, sum(new Uint8Array(disk.positions.buffer, disk.positions.byteOffset, disk.positions.byteLength))],
+    stats,
+    visited: [...visited].sort(),
+    won,
+  };
+}
+
 export function createSaves() {
   let opened = null;
 
