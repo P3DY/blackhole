@@ -191,7 +191,7 @@ Words that stay on screen during play are the exception. Before adding any, look
 
 ## HUD
 
-The HUD is deliberately sparse. Apart from the hints, nothing pops up during play, and no words stay on screen: names and distances wait until you ask for them with the look key. Weight relations show in the world itself: red photon rings and solid red rings mean heavier than you, blue photon rings and dashed blue rings mean prey (see [Who outweighs whom](#who-outweighs-whom-tints-rings-and-the-vignette)).
+The HUD is deliberately sparse. Apart from the hints, nothing pops up during play, and no words stay on screen: names and distances wait until you ask for them with the look key, and the map until you hold it longer. Weight relations show in the world itself: red photon rings and solid red rings mean heavier than you, blue photon rings and dashed blue rings mean prey (see [Who outweighs whom](#who-outweighs-whom-tints-rings-and-the-vignette)).
 
 - **Top right:** your mass and, under it, the feeding meter.
 - **Edge arrows:** for each of the five nearest live black holes that is off screen, an arrow pinned to the screen edge points toward it. Blue means you outweigh it, red means it outweighs you. The arrows are always there; they're color, not words.
@@ -203,6 +203,7 @@ The HUD is deliberately sparse. Apart from the hints, nothing pops up during pla
 - **Place names:** at the top of the screen, the name of a galaxy or structure the first time you're inside it this run, and the name of a new scale ("Galaxy clusters") the first time your mass reaches it.
 - **End card:** peak mass, stars, cores swallowed, rivals swallowed, the largest structures you reached, and time.
 - **Look:** hold **Tab** to see the labels and the compass (see above). It's the look key; on a touch screen, hold a finger on the mass readout for a moment. Tab still moves between buttons in the settings menu and on the end card.
+- **The map:** hold the look key a moment longer (0.4 s, `MAP.hold`) and the camera rises up and out over the scene, to 90 of your reach radii (`MAP.distance`), while game time slows to a tenth (`MAP.slow`). Names fade in over the galaxies, structures and rivals in view: places in the warm white of the place names, dimmed once under a quarter of their stars are left (`COMPASS.left`), rivals in the color of their side of you. The galaxy the compass points to gets a dashed warm ring and its name between chevrons, whether or not you're starving. You can still steer, and turn the camera around. Let go and the camera glides back to its default angle and zoom (`CAMERA_ELEVATION`, `CAMERA_DISTANCE`), which is also how to reset the camera after zooming out; a turn or a zoom of your own during the glide takes over. On a touch screen, keep the finger on the mass readout.
 - **Pause:** **P** or **Esc** pauses the game, and so does opening the settings menu (on a phone, the back button opens it, and closes it again). Switching to another app or tab while you're alive pauses it on every device, so you never come back mid-fight; with a keyboard, switching to another window does too. Game time stops, but you can still turn the camera, and the sound goes muffled. P or Esc carries on, or on a touch screen, a tap.
 - **Settings:** a faint gear in the top-left corner opens a menu with tabs:
   - **Game:** Retry (**R**), with what it goes back to, Start over, and Install (see [On the home screen](#touch-controls)).
@@ -221,7 +222,7 @@ Two fingers always orbit and zoom the camera. What one finger does is a choice i
 | **Tilt** | Tilt the phone the way you want to roll. Tipping the top away goes forward | Hold a finger down anywhere |
 
 - The joystick's **Visible** switch hides the ring and knob. It still works the same, from wherever your finger lands.
-- **The look key** on a touch screen is a finger held on your mass, in the top-right corner, for 0.3 s: the labels and the compass show until you lift it. It's its own spot rather than a long press anywhere, because a finger held still already steers or boosts in every mode. So you can hold it with one thumb and keep steering with the other.
+- **The look key** on a touch screen is a finger held on your mass, in the top-right corner, for 0.3 s: the labels and the compass show until you lift it, and held 0.4 s more, the map opens (see [HUD](#hud)). It's its own spot rather than a long press anywhere, because a finger held still already steers or boosts in every mode. So you can hold it with one thumb and keep steering with the other.
 - Tilt is measured from how you held the phone when you picked it. Retrying, starting over, or picking Tilt again takes that again (re-centres it). On iOS the browser asks for permission to use the motion sensors the first time. Tilt needs a motion sensor and a page served over https; without them it's greyed out and the joystick is used.
 - **The screen stays awake** while you play and aren't paused, so steering by tilt never lets it dim and lock.
 - **The back button** (Android's) opens the settings menu, which pauses, and closes it again. A third press in a row, without touching the screen between, leaves the page as usual.
