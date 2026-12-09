@@ -1,5 +1,5 @@
 // A smoke test: runs the game headless in Chromium (WebGL in software, so slow but real) at a few scales, steers
-// it with the keyboard for a while, pauses, retries, and fails on any page error or an empty canvas. Each tier is
+// it with the keyboard for a while, opens the map, pauses, retries, and fails on any page error or an empty canvas. Each tier is
 // driven on one of the Video tab's presets in turn (with the 30 fps cap on for Low), and the star fields have to
 // light the screen on every preset at every tier. Then it saves
 // a checkpoint, reloads, and checks the game carries on from exactly what was saved, then does the same for what
@@ -52,7 +52,7 @@ if (!chromium) {
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-const { QUALITY } = await server.ssrLoadModule('/src/config.js');
+const { CAMERA_DISTANCE, QUALITY } = await server.ssrLoadModule('/src/config.js');
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = false;
 
@@ -108,6 +108,20 @@ try {
       await page.keyboard.up(key);
       await page.keyboard.up('Shift');
     }
+
+    // Hold the look key long enough to open the map, drifting meanwhile: the camera has to pull out and up, then
+    // glide back to the default view once it's let go. Timed with the rest.
+    const view = () => page.evaluate(() => window.blackHole.debug.camera());
+    await page.keyboard.down('KeyW');
+    await page.keyboard.down('Tab');
+    await page.waitForTimeout(2500);
+    const open = await view();
+    await page.keyboard.up('Tab');
+    await page.waitForTimeout(3000);
+    await page.keyboard.up('KeyW');
+    const closed = await view();
+    if (!(open.map && open.distance > 60 && open.elevation > 1.1)) errors.push(`the map didn't open: ${JSON.stringify(open)}`);
+    if (closed.map || Math.abs(closed.distance - CAMERA_DISTANCE) > 0.1) errors.push(`the camera didn't come back from the map: ${JSON.stringify(closed)}`);
 
     const profile = await page.evaluate(() => window.blackHole.profile);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `tier-${tier}.png`) });

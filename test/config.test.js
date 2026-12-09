@@ -10,16 +10,37 @@ import {
   MAX_HOLES,
   MAX_LENSES,
   MAX_WARPS,
+  MAP,
   QUALITY,
+  REACH,
   RIVAL_PACE,
   STARS_MASS,
+  STREAM,
   TIER_GROWTH,
+  arrivalMass,
+  radiusOf,
+  shadowOf,
 } from '../src/config.js';
 
 // The balance rules and capacity limits CLAUDE.md and docs/tuning.md state.
 describe('config', () => {
   it('keeps a galaxy worth about one tier of growth', () => {
     expect((1 + STARS_MASS + CORE_MASS) / TIER_GROWTH ** 3).toBeCloseTo(1, 0);
+  });
+
+  // The map pulls the camera out to MAP.distance reach radii (map.js). From there, a 16:9 screen (with main.js's 60°
+  // field of view) has to show no further than the cells built around you (STREAM.build galaxy radii, each ten of
+  // your reach radii once you're their size), and the camera has to stay well short of the far plane (600 reach
+  // radii, in game.js) and above the plane by less than OrbitControls allows (its minPolarAngle of 0.15 from
+  // straight down, in game.js).
+  it('keeps the map within what is built and drawn', () => {
+    const halfWidth = MAP.distance * Math.tan(Math.PI / 6) * (16 / 9);
+    for (const tier of [0, 7, 20]) {
+      const reach = REACH * shadowOf(arrivalMass(radiusOf(tier)));
+      expect(halfWidth).toBeLessThan((STREAM.build * radiusOf(tier)) / reach);
+    }
+    expect(MAP.distance).toBeLessThan(600 / 2);
+    expect(MAP.elevation).toBeLessThanOrEqual(Math.PI / 2 - 0.15);
   });
 
   it('lets you escape every hunt by boosting', () => {
