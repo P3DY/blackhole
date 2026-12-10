@@ -18,6 +18,13 @@ export const TIER_GROWTH = 1.6;
 export const CORE_MASS = 1.4; // × arrival mass
 export const STARS_MASS = 1.4; // × arrival mass, shared between all of a galaxy's stars
 
+// A star gives its eater no more than it would in a galaxy that expects STAR_CAP times the eater's mass. Each field
+// knows its stars' `share`: what one is worth as a share of what its place expects you to arrive weighing. So a
+// galaxy up to STAR_CAP times your size feeds you in full, and stars from further ahead are worth no more than
+// those, which keeps skipping ahead along a big galaxy's rim from beating the galaxies your size.
+export const STAR_CAP = 3;
+export const starWorth = (mass, share, eaterMass) => Math.min(mass, STAR_CAP * share * eaterMass);
+
 export const shadowOf = (mass) => SHADOW_SIZE * Math.cbrt(mass);
 export const arrivalMass = (galaxyRadius) => (galaxyRadius / 4) ** 3;
 // Tiers as numbers: a tier-t galaxy has radius 4 · TIER_GROWTH^t, and expects you to arrive weighing TIER_GROWTH^3t.

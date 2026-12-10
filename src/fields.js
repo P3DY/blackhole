@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NEBULA_COLORS, UNIVERSE_SEED, arrivalMass, radiusOf, tierOf } from './config.js';
+import { NEBULA_COLORS, STARS_MASS, UNIVERSE_SEED, arrivalMass, radiusOf, tierOf } from './config.js';
 import { buildGrid } from './grid.js';
 import { planUniverse } from './universe.js';
 import { TAU, mulberry32 } from './utils.js';
@@ -19,37 +19,40 @@ export function buildOpening() {
 // carried on. It takes a couple of seconds on a phone, so it's done off the main thread (opening.js).
 export function buildOpeningParts(plan, random) {
   const parts = [];
-  const part = (particles, masses, { x = 0, z = 0, spinRate = 0, tier = 0 }) => {
-    parts.push({ particles, masses, grid: buildGrid(particles.positions, masses.length), x, z, spinRate, tier });
+  const part = (particles, masses, share, { x = 0, z = 0, spinRate = 0, tier = 0 }) => {
+    parts.push({ particles, masses, grid: buildGrid(particles.positions, masses.length), share, x, z, spinRate, tier });
   };
 
   for (const galaxy of plan.galaxies) {
     const stars = spiralParticles(galaxy, random);
     // Bigger galaxies are seen from further away, so their stars are drawn bigger to match.
     for (let i = 0; i < stars.scales.length; i++) stars.scales[i] *= galaxy.radius / 4;
-    part(stars, new Float32Array(galaxy.count).fill(galaxy.starsMass / galaxy.count), { ...galaxy, tier: tierOf(galaxy.radius) });
+    const worth = galaxy.starsMass / galaxy.count;
+    part(stars, new Float32Array(galaxy.count).fill(worth), STARS_MASS / galaxy.count, { ...galaxy, tier: tierOf(galaxy.radius) });
   }
 
   for (const nebula of plan.nebulae) {
-    part(nebulaParticles(nebula, random), new Float32Array(nebula.count).fill(nebula.mass / nebula.count), nebula);
+    const worth = nebula.mass / nebula.count;
+    const share = worth / arrivalMass(radiusOf(nebula.tier)); // of the galaxy it leads to
+    part(nebulaParticles(nebula, random), new Float32Array(nebula.count).fill(worth), share, nebula);
   }
 
   // The loose stars between them fade with the biggest galaxy.
   const loose = looseStars(plan.galaxies, random);
-  part(loose.particles, loose.masses, { tier: Math.max(...plan.galaxies.map((galaxy) => tierOf(galaxy.radius))) });
+  part(loose.particles, loose.masses, LOOSE_WORTH, { tier: Math.max(...plan.galaxies.map((galaxy) => tierOf(galaxy.radius))) });
 
   return parts;
 }
 
 // The structure in one cell of the endless universe (see cosmos.js), with the gas cloud beside it if it has one
 // and the loose stars around it, all made from the cell's own seed, as plain arrays: [{ particles, masses, grid,
-// x, z, spinRate, tier }], the structure first. It takes a frame or so, so it's done off the main thread (in
+// share, x, z, spinRate, tier }], the structure first. It takes a frame or so, so it's done off the main thread (in
 // builder.js), and fieldsOf() turns the result into fields.
 export function buildCellParts(cell) {
   const random = mulberry32(cell.seed);
   const parts = [];
-  const part = (particles, masses, place) => {
-    parts.push({ particles, masses, grid: buildGrid(particles.positions, masses.length), tier: cell.tier, ...place });
+  const part = (particles, masses, share, place) => {
+    parts.push({ particles, masses, grid: buildGrid(particles.positions, masses.length), share, tier: cell.tier, ...place });
   };
 
   const stars = cellParticles(cell, random);
@@ -57,17 +60,18 @@ export function buildCellParts(cell) {
   // fewer particles than the opening's giants (60,000).
   const scaleUp = (cell.radius / 4) * Math.sqrt(60000 / cell.count);
   for (let i = 0; i < stars.scales.length; i++) stars.scales[i] *= scaleUp;
-  part(stars, new Float32Array(cell.count).fill(cell.starsMass / cell.count), { x: cell.x, z: cell.z, spinRate: cell.spinRate });
+  part(stars, new Float32Array(cell.count).fill(cell.starsMass / cell.count), STARS_MASS / cell.count, { x: cell.x, z: cell.z, spinRate: cell.spinRate });
 
   const { nebula } = cell;
   if (nebula) {
     const colors = NEBULA_COLORS[Math.floor(nebula.palette * NEBULA_COLORS.length)];
     const cloud = nebulaParticles({ radius: nebula.radius, count: 2400, colors }, random);
-    part(cloud, new Float32Array(2400).fill(nebula.mass / 2400), { x: nebula.x, z: nebula.z });
+    const worth = nebula.mass / 2400;
+    part(cloud, new Float32Array(2400).fill(worth), worth / arrivalMass(cell.radius), { x: nebula.x, z: nebula.z });
   }
 
   const loose = cellLooseStars(cell, random);
-  part(loose.particles, loose.masses, { x: cell.x, z: cell.z });
+  part(loose.particles, loose.masses, LOOSE_WORTH, { x: cell.x, z: cell.z });
   return parts;
 }
 
@@ -87,8 +91,9 @@ export function fieldsOf(parts, material) {
 }
 
 // A field is one Points object whose particles can be captured: a galaxy, a nebula or the loose stars between.
-// `tier` is how big it is, for fading it out once you've outgrown it.
-function createField(particles, masses, material, { x = 0, z = 0, spinRate = 0, tier = 0 }, grid) {
+// `tier` is how big it is, for fading it out once you've outgrown it, and `share` what each of its stars is worth
+// as a share of what its place expects you to arrive weighing, for capping what it gives you (starWorth()).
+function createField(particles, masses, material, { share, x = 0, z = 0, spinRate = 0, tier = 0 }, grid) {
   const { positions, colors, scales, phases } = particles;
   const count = masses.length;
 
@@ -112,6 +117,7 @@ function createField(particles, masses, material, { x = 0, z = 0, spinRate = 0, 
     colors,
     scales,
     masses,
+    share,
     alive,
     aliveAttribute,
     remaining: count,
@@ -420,7 +426,7 @@ function cellLooseStars(cell, random) {
   const cool = new THREE.Color('#bcd0ff');
   const color = new THREE.Color();
   const scaleUp = radius / 4;
-  const mass = 0.0008 * arrivalMass(radius);
+  const mass = LOOSE_WORTH * arrivalMass(radius);
 
   let n = 0;
   for (let attempt = 0; attempt < count; attempt++) {
@@ -482,6 +488,8 @@ function nebulaParticles({ radius, count, colors }, random) {
 // square unit, thinned out beside galaxies wider than `crowd`. You see those from further away, so a view there
 // holds no more loose stars than one beside a galaxy `crowd` wide (about Andromeda's size).
 const LOOSE_DENSITY = 0.2;
+// Each is worth this share of what the nearest galaxy expects you to arrive weighing.
+const LOOSE_WORTH = 0.0008;
 const LOOSE_CROWD = 42;
 
 function looseStars(galaxies, random, density = LOOSE_DENSITY, crowd = LOOSE_CROWD) {
@@ -524,7 +532,7 @@ function looseStars(galaxies, random, density = LOOSE_DENSITY, crowd = LOOSE_CRO
     color.copy(warm).lerp(cool, random()).multiplyScalar(0.4 + random() * 0.5).toArray(colors, n * 3);
     scales[n] = (0.3 + random() * 0.9) * scaleUp * 0.8;
     phases[n] = random() * TAU;
-    masses[n] = 0.0008 * arrivalMass(nearest.radius);
+    masses[n] = LOOSE_WORTH * arrivalMass(nearest.radius);
     n++;
   }
 
