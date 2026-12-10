@@ -170,7 +170,7 @@ Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, rad
 
 | Constant | Default | Effect |
 |----------|--------:|--------|
-| `AUDIO` | master 0.8 · music 0.5 · ambience 0.6 · effects 0.8 · feeding `'tuned'` | Gains for each bus (see [architecture.md](architecture.md#audio-audiojs)). Music and ambience both pass through the horizon filter. Effects include the feeding sounds and star chimes. `feeding` is the feeding sound you hear until you pick another in the settings menu: `'crackle'`, `'tuned'`, `'drone'`, `'rain'`, `'whoosh'` or `'gulps'`. |
+| `AUDIO` | master 0.8 · music 0.5 · ambience 0.6 · effects 0.8 · feeding `'tuned'` | Gains for each bus at the top of its Volume slider (see [architecture.md](architecture.md#audio-audiojs)); a slider below the top scales its gain by the square of its level. Music and ambience both pass through the horizon filter. Effects include the feeding sounds and star chimes. `feeding` is the feeding sound you hear until you pick another in the settings menu: `'crackle'`, `'tuned'`, `'drone'`, `'rain'`, `'whoosh'` or `'gulps'`. |
 
 - The music is normalised to a 0.9 peak before `AUDIO.music` is applied, so changing the score doesn't change its loudness.
 - A limiter sits after the master gain, so pushing levels up squashes the loudest moments (being swallowed, a big meal) rather than clipping them.
@@ -190,13 +190,14 @@ Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, rad
 
 | Constant | Default | Effect |
 |----------|--------:|--------|
-| `LESSONS` | wait 1.5 · drift 1.2 · boost 0.8 · look 0.8 · zoom 2.5 | `wait` is the seconds between one control lesson being done and the next appearing (and before the first), and how long the look key's lessons wait into their moment. `drift`, `boost` and `look` say when each control lesson is done: seconds drifting at full thrust, seconds boosting, and radians of camera turn. `zoom` is how far out, in multiples of `CAMERA_DISTANCE`, the camera has to be for the camera reset's cue. |
+| `LESSONS` | wait 1.5 · drift 1.2 · boost 0.8 · look 0.8 · zoom 2.5 · period 4.4 · loops 4 | `wait` is the seconds between one control lesson being done and the next appearing (and before the first), and how long the look key's lessons wait into their moment. `drift`, `boost` and `look` say when each control lesson is done: seconds drifting at full thrust, seconds boosting, and radians of camera turn. `zoom` is how far out, in multiples of `CAMERA_DISTANCE`, the camera has to be for the camera reset's cue. `period` is the seconds of one loop of a lesson's gesture (`hints.css`'s `--period`), and a control lesson that has shown for `loops` of them without being done gives up, so 4 × 4.4 ≈ 18 s of play. |
 | `SLOW_MOTION` | scale 0.04 · ease 0.3 · hold 3.5 · recover 0.8 · heavier 6 · lighter 6 | `scale` is the game speed during a slowed moment. `ease`, `hold` and `recover` are real seconds. `heavier` is how many danger radii from a heavier black hole the moment starts (while you're closing in; at half that it starts regardless), and `lighter` is how many of your reach radii from a lighter one. |
 
 - **Leave room to react.** The heavier moment has to start far enough out that you can still turn away, because time slows but doesn't stop. Easing in and recovering cost about `0.5 · (ease + recover)` ≈ 0.55 s of game time, and the hold another `scale · hold` ≈ 0.14 s. Boosting straight in at 27 S/s, that's about 19 S. The starting galaxy's core has a danger radius of about 3 S, so its moment starts about 18 S out. Reverse as soon as the label appears and you still stop outside the ring. Lower `heavier`, or lengthen `ease` or `recover`, and you won't.
 - **`LESSONS.zoom` has to be reachable.** You can zoom out to `CAMERA_FARTHEST` (40) reach radii yourself, and the cue shows past `zoom × CAMERA_DISTANCE` (20). `test/config.test.js` keeps it under 80% of the way, so a zoom out well past the default view shows it.
 - Raising `scale` makes the moments less of a freeze. Even at 0.04, a 3.5 s hold is 0.14 s of game time.
-- The labels' wording, the order of the control lessons and the look key's lessons' moments are set in `hints.js`. The ring a moment lights up is the hole's own ring (see [Who outweighs whom](#who-outweighs-whom)). The gestures' timing (one 4.4 s period) is in `hints.css`.
+- The labels' wording, the order of the control lessons and the look key's lessons' moments are set in `hints.js`. The ring a moment lights up is the hole's own ring (see [Who outweighs whom](#who-outweighs-whom)). The gestures' timing within their 4.4 s period is in `hints.css`.
+- **`LESSONS.loops` is patience.** Too few and a new player looking around misses the boost lesson; too many and someone who'd rather not burn mass has it pulsing in the middle of the screen for good. `test/config.test.js` keeps the wait between 10 and 30 s.
 
 ## Capacity limits
 
