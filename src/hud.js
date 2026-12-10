@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DRAG, LABELS, THRUST } from './config.js';
+import { SCALE_MARKS, progressOf } from './cosmos.js';
 import './hud.css';
 
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -25,6 +26,26 @@ export function formatMass(mass) {
   const [unit, word] = SCALES.find(([unit]) => solar >= unit) ?? SCALES[SCALES.length - 1];
   const value = solar / unit;
   return `${value.toFixed(value >= 10 ? 1 : 2)} ${word} M☉`;
+}
+
+// A thin bar of how far you are toward outweighing the observable universe, on a log scale with a faint mark where
+// each scale past the opening starts, and the name of the scale you're at under it. For the pause screen and the
+// end card only, never during play. Call set() with a mass.
+function makeProgress() {
+  const element = document.createElement('div');
+  element.className = 'bh-progress';
+  const marks = SCALE_MARKS.map((share) => `<s style="left: ${(share * 100).toFixed(1)}%"></s>`).join('');
+  element.innerHTML = `<span><i></i>${marks}</span><b></b><small>The observable universe</small>`;
+  const fill = element.querySelector('i');
+  const title = element.querySelector('b');
+  return {
+    element,
+    set(mass) {
+      const { share, title: text } = progressOf(mass);
+      fill.style.width = `${(share * 100).toFixed(1)}%`;
+      if (title.textContent !== text) title.textContent = text;
+    },
+  };
 }
 
 function formatTime(seconds) {
@@ -80,6 +101,8 @@ export function createHud({ settings, onRetry, onStartOver }) {
       <div class="bh-actions"></div>
     </div>`;
   document.body.append(root, overlay);
+  const cardProgress = makeProgress();
+  overlay.querySelector('dl').before(cardProgress.element);
 
   const $ = (selector) => root.querySelector(selector);
   const vignette = $('.bh-vignette');
@@ -88,9 +111,11 @@ export function createHud({ settings, onRetry, onStartOver }) {
   const saved = $('.bh-saved');
   const savedText = $('.bh-saved span');
   const status = $('.bh-status');
-  const statusTitle = $('.bh-status span');
-  const statusNote = $('.bh-status small');
-  const statusBar = $('.bh-status i');
+  const statusTitle = $('.bh-status > span');
+  const statusNote = $('.bh-status > small');
+  const statusBar = $('.bh-status > i');
+  const statusProgress = makeProgress();
+  status.append(statusProgress.element);
 
   // The note under the meter when something is saved: a small black hole beside a few words. While a save is being
   // stored (`stored`, a promise), its ring spins and the words say "Saving…"; once it's stored (and it has shown
@@ -323,14 +348,17 @@ export function createHud({ settings, onRetry, onStartOver }) {
     overlay.hidden = false;
   }
 
-  const summary = (stats) => [
-    ['Peak mass', formatMass(stats.peakMass)],
-    ['Stars absorbed', stats.stars.toLocaleString()],
-    ['Cores swallowed', stats.cores.toLocaleString()],
-    ['Rivals swallowed', stats.rivals.toLocaleString()],
-    ['Largest structures', stats.reached],
-    ['Time', formatTime(stats.time)],
-  ];
+  // The bar above it says how far you got, and the largest structures you reached.
+  const summary = (stats) => {
+    cardProgress.set(stats.peakMass);
+    return [
+      ['Peak mass', formatMass(stats.peakMass)],
+      ['Stars absorbed', stats.stars.toLocaleString()],
+      ['Cores swallowed', stats.cores.toLocaleString()],
+      ['Rivals swallowed', stats.rivals.toLocaleString()],
+      ['Time', formatTime(stats.time)],
+    ];
+  };
 
   const hud = {
     // The Game tab of the settings menu, where install.js adds its button.
@@ -443,11 +471,15 @@ export function createHud({ settings, onRetry, onStartOver }) {
     },
 
     // A line in the middle of the screen while the game is paused, or while R is held to retry (`hold`, 0–1, how
-    // long it's been held). Neither: hidden. With `fingers` (a touch screen first), a tap carries on.
-    setStatus(paused, hold, fingers = false) {
+    // long it's been held). Neither: hidden. With `fingers` (a touch screen first), a tap carries on. Paused, it
+    // also shows how far `mass` is toward outweighing the universe.
+    setStatus(paused, hold, fingers = false, mass = 0) {
       const show = paused || hold > 0;
       if (status.hidden === show) status.hidden = !show;
       if (!show) return;
+      const progress = hold === 0;
+      if (statusProgress.element.hidden === progress) statusProgress.element.hidden = !progress;
+      if (progress) statusProgress.set(mass);
       const title = hold > 0 ? 'Retry' : 'Paused';
       if (statusTitle.textContent !== title) {
         statusTitle.textContent = title;

@@ -1,4 +1,16 @@
-import { BANDS, CORE_MASS, COSMOS, PALETTES, STARS_MASS, TIER_GROWTH, UNIVERSE_SEED, arrivalMass, radiusOf } from './config.js';
+import {
+  BANDS,
+  CORE_MASS,
+  COSMOS,
+  PALETTES,
+  STARS_MASS,
+  TIER_GROWTH,
+  UNIVERSE_MASS,
+  UNIVERSE_SEED,
+  arrivalMass,
+  massTier,
+  radiusOf,
+} from './config.js';
 import { nameCell, nameRival } from './names.js';
 import { TAU, mulberry32, seedOf } from './utils.js';
 
@@ -27,6 +39,22 @@ export function bandOf(tier) {
   });
   return band;
 }
+
+// What a scale is called while you're still among the opening's galaxies.
+export const OPENING_TITLE = 'Galaxies';
+
+const UNIVERSE_TIER = massTier(UNIVERSE_MASS);
+
+// How far `mass` is toward outweighing the observable universe, for the bar on the pause screen and the end card:
+// `share` runs by tier, from 0 at tier 0 to 1 at UNIVERSE_MASS, and `title` names the scale it's at.
+export function progressOf(mass) {
+  const tier = massTier(mass);
+  const band = bandOf(tier);
+  return { share: Math.min(Math.max(tier / UNIVERSE_TIER, 0), 1), title: band < 0 ? OPENING_TITLE : BANDS[band].title };
+}
+
+// Where each scale past the opening starts on that bar, as a share of it.
+export const SCALE_MARKS = BANDS.map(({ from }) => from / UNIVERSE_TIER).filter((share) => share < 1);
 
 // Each ring is turned by its own amount, so the cells of neighbouring rings don't line up.
 const twistOf = (ring) => mulberry32(seedOf(UNIVERSE_SEED, ring, -1))() * TAU;

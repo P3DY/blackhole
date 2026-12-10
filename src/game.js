@@ -40,7 +40,7 @@ import { diskVertexShader, fieldVertexShader, jetVertexShader, ringFragmentShade
 import { buildOpening, fieldsOf } from './fields.js';
 import { bandOf, cellAt } from './cosmos.js';
 import { createStreamer, pack, unpack } from './stream.js';
-import { createHole, dangerRadius, planarDistance, spiralIn } from './holes.js';
+import { createHole, dangerRadius, planarDistance, sideOf, spiralIn } from './holes.js';
 import { createDisk } from './disk.js';
 import { createJets } from './jets.js';
 import { createCapture } from './capture.js';
@@ -64,9 +64,6 @@ import { TAU, createStarfield, disposeObject } from './utils.js';
 const { clamp, damp, smoothstep } = THREE.MathUtils;
 
 const HANDLED_KEYS = new Set(Object.values(KEYS).flat());
-
-// What the end card says you reached while you're still among the opening's galaxies.
-const OPENING_TITLE = 'Galaxies';
 
 // Builds the whole game into a new scene and takes over the camera and controls it's given. `opening` is the
 // opening's { plan, parts } from loadOpening() (opening.js); without it, the opening is built here, which takes
@@ -145,7 +142,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // swallowed or let go and as cells of the universe are dropped, and new black holes take them.
 
   // Every black hole shows which side of you it's on. Its photon ring is tinted, and near you it gets a ring:
-  // solid red at how close you can get to it if it outweighs you, dashed blue around it if you outweigh it.
+  // solid at how close you can get to it if it outweighs you, dashed around it if you outweigh it. Both run from
+  // red through violet near a tie to blue, by how its mass compares with yours (sideOf()).
   // While a hint explains a lighter one, another ring shows your reach.
   const ringGeometry = new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2); // ringFragmentShader draws the ring
   const ringMaterial = (color) =>
@@ -162,8 +160,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-  const DANGER_COLOR = new THREE.Color(RINGS.heavier);
-  const PREY_COLOR = new THREE.Color(RINGS.lighter);
+  const RING_COLORS = [RINGS.lighter, RINGS.tie, RINGS.heavier].map((color) => new THREE.Color(color));
   const reachRing = new THREE.Mesh(ringGeometry, ringMaterial('#cfe0ff'));
   reachRing.visible = false;
   scene.add(reachRing);
@@ -188,7 +185,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     if (hole.kind !== 'core') roamers.push(hole);
     if (hole !== player) {
       if (!rings[slot]) {
-        rings[slot] = new THREE.Mesh(ringGeometry, ringMaterial(DANGER_COLOR));
+        rings[slot] = new THREE.Mesh(ringGeometry, ringMaterial(RINGS.heavier));
         rings[slot].visible = false;
         scene.add(rings[slot]);
       }
@@ -285,7 +282,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // A galaxy record by key: the opening's, or a cell's while the streamer has it.
   const galaxyByKey = (key) => openingByKey.get(key) ?? streamer.records.get(key) ?? null;
 
-  const stats = { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1, reached: OPENING_TITLE };
+  const stats = { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1 };
   let won = false;
   // Each core or rival you swallow saves a checkpoint, once it's safe, and retry() goes back to the last one.
   let checkpoint = null;
@@ -499,7 +496,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     for (const { name, mass, x, z, home } of plan.rivals) spawnRival(name, mass, x, z, opening[home]);
 
     disk.clear();
-    Object.assign(stats, { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1, reached: OPENING_TITLE });
+    Object.assign(stats, { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1 });
     won = false;
     visited.clear();
     hud.clearPlaces();
@@ -732,7 +729,6 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     const band = bandOf(massTier(player.mass));
     if (band > stats.band) {
       stats.band = band;
-      stats.reached = BANDS[band].title;
       hud.notePlace(BANDS[band].title, true);
     }
     eachGalaxy((galaxy) => {
@@ -825,12 +821,20 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
   // --- Rendering helpers --------------------------------------------------------
 
-  const PHOTON = { you: new THREE.Color(TINTS.you), heavier: new THREE.Color(TINTS.heavier), lighter: new THREE.Color(TINTS.lighter) };
+  const YOUR_TINT = new THREE.Color(TINTS.you);
+  const TINT_COLORS = [TINTS.lighter, TINTS.tie, TINTS.heavier].map((color) => new THREE.Color(color));
+  const tint = new THREE.Color();
 
-  // The color `hole`'s photon ring is heading for: which side of you it's on, or neutral once you're gone.
+  // Sets `target` to the color `side` (from sideOf()) picks out of `colors`: [lighter, tie, heavier].
+  function sideColor(target, colors, side) {
+    return side < 0.5 ? target.lerpColors(colors[0], colors[1], 2 * side) : target.lerpColors(colors[1], colors[2], 2 * side - 1);
+  }
+
+  // The color `hole`'s photon ring is heading for: how it weighs against you, or neutral once you're gone. Shared,
+  // so copy it.
   function tintOf(hole) {
-    if (hole === player || player.state !== 'alive') return PHOTON.you;
-    return hole.edible ? PHOTON.lighter : PHOTON.heavier;
+    if (hole === player || player.state !== 'alive') return YOUR_TINT;
+    return sideColor(tint, TINT_COLORS, sideOf(hole.mass, player.mass));
   }
 
   const tanHalfFov = () => Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
@@ -929,7 +933,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         retryHeld += realDelta;
         if (retryHeld >= RETRY_HOLD || player.state !== 'alive') retry();
       }
-      hud.setStatus(stopped && !settings.isOpen, retryHeld > 0 ? retryHeld / RETRY_HOLD : 0, fingers);
+      hud.setStatus(stopped && !settings.isOpen, retryHeld > 0 ? retryHeld / RETRY_HOLD : 0, fingers, player.mass);
       if (player.state === 'alive') stats.time += delta;
       profiler?.mark('start');
 
@@ -998,9 +1002,9 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       profiler?.mark('jets');
 
       // Who outweighs whom, and how close you are to anything heavier. Photon rings take on the tint of their
-      // side of you, and near you each black hole gets a ring: red at the danger radius of anything heavier,
-      // dashed blue around anything lighter. A hint lights up the black hole it's explaining (last frame's,
-      // which is close enough).
+      // side of you, and near you each black hole gets a ring: solid at the danger radius of anything heavier,
+      // dashed around anything lighter, red through violet to blue by mass. A hint lights up the black hole it's
+      // explaining (last frame's, which is close enough).
       let danger = 0;
       let sideChange = null; // whether the black hole that just changed sides is now prey, if one did
       const hint = hints.focus;
@@ -1040,7 +1044,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         ring.position.copy(hole.position);
         ring.scale.setScalar(Math.max(radius, leastRingRadius(hole.position)) * (1 + (calm ? 0 : 0.25) * hole.flash));
         const { uniforms } = ring.material;
-        uniforms.uColor.value.copy(edible ? PREY_COLOR : DANGER_COLOR);
+        sideColor(uniforms.uColor.value, RING_COLORS, sideOf(hole.mass, player.mass));
         uniforms.uOpacity.value = opacity;
         uniforms.uDashes.value = edible ? RINGS.dashes : 0;
       }

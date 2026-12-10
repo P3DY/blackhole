@@ -53,16 +53,17 @@ Stars within reach are pulled out of their galaxy into your **accretion disk**. 
 Every black hole shows which side of you it's on, in the world rather than the HUD (constants in `TINTS`, `RINGS` and `SIDE_CHANGE`):
 
 - **Photon ring tint.** A heavier black hole's photon ring glows red, a lighter one's glows pale blue, and yours stays warm white. This works at any zoom, even where the hole is only a few pixels wide. A core sitting on a bright galactic bulge mostly shows the bulge it lenses, so its ring (below) says more.
-- **Red ring** around anything heavier. Its radius is the larger of two distances:
+- **Red through violet to blue.** Both colors, the photon ring's and the ring's, run by how its mass compares with yours: full red at twice your mass or more, violet at a tie, full blue at half your mass or less, in even steps of log mass (`RINGS.blend`, `sideOf()` in `holes.js`). So near a heavier core you can see how much more you need: it turns from red toward violet as you feed beside it, and once you pass it, it changes sides (below) still violet, turning blue as you keep growing.
+- **Solid ring** around anything heavier. Its radius is the larger of two distances:
   - the **point of no return**, where its pull beats your full thrust: `√(PULL · S_hole³ / (THRUST · S_you))`
   - for a rival, its **reach**, inside which it captures you outright.
-- **Dashed blue ring** around anything lighter, at 2.5 of its shadow radii (`RINGS.prey`).
+- **Dashed ring** around anything lighter, at 2.5 of its shadow radii (`RINGS.prey`). Solid or dashed says which side it's on without relying on color.
 
-A red ring is at its brightest from 3 of its radii in, and fades to a floor (`RINGS.floor`, 0.3) by 12. Prey rings stay at that floor. Both fade out between 16 and 32 of your reach radii from you (`RINGS.range`), and arrows at the screen edge take over for black holes off screen. However far you zoom out, a ring is drawn at least 12 px in radius (`RINGS.minPixels`) and 1.5 px thick (`RINGS.width`). The screen edges glow red as you get close to something heavier.
+A danger ring is at its brightest from 3 of its radii in, and fades to a floor (`RINGS.floor`, 0.3) by 12. Prey rings stay at that floor. Both fade out between 16 and 32 of your reach radii from you (`RINGS.range`), and arrows at the screen edge take over for black holes off screen. However far you zoom out, a ring is drawn at least 12 px in radius (`RINGS.minPixels`) and 1.5 px thick (`RINGS.width`). The screen edges glow red as you get close to something heavier.
 
 **Changing sides.** You lose mass all the time and gain it in bursts, and so do rivals, so the balance can tip either way. When a black hole within ring range changes sides, its ring flares and swells (only flares, with reduced motion) for 1.2 s (`SIDE_CHANGE.flash`), its tint crossfades, and two hummed notes play: up a fourth when it becomes prey, down a tritone when it becomes a threat. The same black hole stays quiet for 4 s of game time after that (`SIDE_CHANGE.cooldown`), so two holes trading places at a near tie don't keep chiming.
 
-The first time you near a heavier black hole, time slows almost to a stop while its ring pulses and a label explains it. The first time you near a lighter one, the same happens with its blue ring and a ring showing your reach (see [Hints](#hints)).
+The first time you near a heavier black hole, time slows almost to a stop while its ring pulses and a label explains it. The first time you near a lighter one, the same happens with its dashed ring and a ring showing your reach (see [Hints](#hints)).
 
 ## Galaxy tiers: why the game scales
 
@@ -172,7 +173,7 @@ There's no introduction: the game starts straight away and teaches itself as you
 
 - **Controls** are shown one at a time as looping gestures that fade in and out until you've done them: drift (the mouse, W A S D, or the touch mode's gesture), then boost (Shift, the right mouse button, or the touch mode's boost), then look around (left-drag, or two fingers). On a touch screen the drift and boost gestures follow the touch mode picked in the settings. Each waits 1.5 s after the last one is done. Anything you've already done counts, so you only see what you haven't found yet.
 - **The look key** is taught when it first helps, not with the controls. The first time the compass turns up because you're starving, a held Tab key shows low on the screen (on a touch screen, a finger held on the mass readout, drawn there) until you've opened the map. After that, the first time you zoom the camera out past 2.5× its default distance, a quieter cue shows Tab tapped twice (or two taps on the readout) until you've reset the camera that way. Each waits 1.5 s into its moment and gives way to a control lesson that's showing.
-- **Weight** is explained the first time it matters. Nearing a black hole that outweighs you, or one you outweigh, slows time to 4% for about 4.5 s while a label over it says what it means: don't cross a heavier one's red ring, and bring a lighter one inside your reach to swallow it.
+- **Weight** is explained the first time it matters. Nearing a black hole that outweighs you, or one you outweigh, slows time to 4% for about 4.5 s while a label over it says what it means: don't cross a heavier one's ring, and bring a lighter one inside your reach to swallow it.
 - What you've learned stays learned when you retry, start over or reload.
 - If your system asks for reduced motion, the gestures (the look key's too) are shown still, the ring a slowed moment explains glows steadily instead of pulsing, and a ring that changes sides brightens without swelling.
 
@@ -192,7 +193,7 @@ Words that stay on screen during play are the exception. Before adding any, look
 
 ## HUD
 
-The HUD is deliberately sparse. Apart from the hints, nothing pops up during play, and no words stay on screen: names and distances wait until you ask for them with the look key, and the map until you hold it longer. Weight relations show in the world itself: red photon rings and solid red rings mean heavier than you, blue photon rings and dashed blue rings mean prey (see [Who outweighs whom](#who-outweighs-whom-tints-rings-and-the-vignette)).
+The HUD is deliberately sparse. Apart from the hints, nothing pops up during play, and no words stay on screen: names and distances wait until you ask for them with the look key, and the map until you hold it longer. Weight relations show in the world itself: red photon rings and solid rings mean heavier than you, blue photon rings and dashed rings mean prey, and violet means close to your mass (see [Who outweighs whom](#who-outweighs-whom-tints-rings-and-the-vignette)).
 
 - **Top right:** your mass and, under it, the feeding meter.
 - **Edge arrows:** for each of the five nearest live black holes that is off screen, an arrow pinned to the screen edge points toward it. Blue means you outweigh it, red means it outweighs you. The arrows are always there; they're color, not words.
@@ -202,7 +203,8 @@ The HUD is deliberately sparse. Apart from the hints, nothing pops up during pla
 - **Hints:** control gestures low in the middle of the screen, and labels over a black hole while time is slowed (see [Hints](#hints)).
 - **Checkpoint note:** a line under your mass for a few seconds when a checkpoint is saved: a small black hole whose ring spins beside "Saving…" while it's stored, then closes as the line turns into what you swallowed.
 - **Place names:** at the top of the screen, the name of a galaxy or structure the first time you're inside it this run, and the name of a new scale ("Galaxy clusters") the first time your mass reaches it.
-- **End card:** peak mass, stars, cores swallowed, rivals swallowed, the largest structures you reached, and time.
+- **Pause screen and end card:** a thin bar of how far you are toward outweighing the observable universe, on a log scale (your tier out of 27.8), with a faint mark where each scale past the opening starts and the scale you're at named under it ("Galaxies" in the opening). The pause screen shows it for your mass, the end card for your peak mass. It never shows during play.
+- **End card:** that bar, then peak mass, stars, cores swallowed, rivals swallowed, and time.
 - **Look:** hold **Tab** to see the labels and the compass (see above). It's the look key; on a touch screen, hold a finger on the mass readout for a moment. Tab still moves between buttons in the settings menu and on the end card.
 - **The map:** hold the look key a moment longer (0.4 s, `MAP.hold`) and the camera rises up and out over the scene, to 90 of your reach radii (`MAP.distance`), while game time slows to a tenth (`MAP.slow`). Names fade in over the galaxies, structures and rivals in view: places in the warm white of the place names, dimmed once under a quarter of their stars are left (`COMPASS.left`), rivals in the color of their side of you. The galaxy the compass points to gets a dashed warm ring and its name between chevrons, whether or not you're starving. You can still steer, and turn the camera around. Let go and the camera glides back to the angle and zoom you had; a turn or a zoom of your own during the glide takes over. On a touch screen, keep the finger on the mass readout.
 - **Camera reset:** tap the look key twice quickly (each tap and the gap under 0.3 s, `MAP.tap`; on a touch screen, two taps on the mass readout) and the camera glides back to its default angle and zoom (`CAMERA_ELEVATION`, `CAMERA_DISTANCE`), after you've zoomed out or turned it to look around.

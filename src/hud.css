@@ -225,23 +225,75 @@
   display: none;
 }
 
-.bh-status span {
+.bh-status > span {
   font-size: 15px;
   letter-spacing: 0.3em;
   text-transform: uppercase;
   color: #ffe3b8;
 }
 
-.bh-status small {
+.bh-status > small {
   font-size: 11px;
   color: #b8c0d0;
 }
 
-.bh-status i {
+.bh-status > i {
   justify-self: start;
   width: 0;
   height: 2px;
   background: rgba(255, 176, 112, 0.9);
+}
+
+/* How far you are toward outweighing the observable universe, on a log scale: on the pause screen and the end card
+   only. A faint mark where each scale past the opening starts; the scale you're at under the left end, and where
+   the bar ends under the right. */
+.bh-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  width: 220px;
+  margin-top: 14px;
+  font-size: 11px;
+  text-align: left;
+}
+
+.bh-progress[hidden] {
+  display: none;
+}
+
+.bh-progress span {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.bh-progress i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, rgba(255, 176, 112, 0.5), rgba(255, 210, 160, 0.95));
+}
+
+.bh-progress s {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.bh-progress b {
+  font-weight: normal;
+  color: #ffe3b8;
+}
+
+.bh-progress small {
+  color: #7d8596;
+}
+
+.bh-card .bh-progress {
+  width: auto;
+  margin: 0 0 16px;
 }
 
 /* Edge arrows toward off-screen black holes: red outweighs you, blue is prey. */
