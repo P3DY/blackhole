@@ -133,6 +133,8 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 | `WARP` | outer 2.2 · shrink 0.25 · twist 0.5 · flatten 0.5 | How stars near a roaming hole are drawn. The shader and `warpToward()` both read these, so they stay in sync. |
 | `STAR_SIZE` | 14 | Base point size, multiplied by the pixel ratio. |
 | `EINSTEIN` | 1.3 | Einstein-ring radius in S. Higher values give stronger lensing. |
+| `BEAMING` | speed 0.35 · most 3 · shift 0.25 | Doppler beaming in the disks: orbital speed at the shadow's edge as a share of light's (falling off as r^−0.5), the brightest it makes a particle, and the color shift per doubling of the Doppler factor. At the default camera elevation the inner disk's approaching side is about 1.7× as bright and its receding side about 0.45×; edge-on, 3× (the cap) and 0.33×. |
+| `MERGER` | speed 20 · width 3 · bend 0.5 · sheen 0.015 · life 2 · floor 0.35 · hear 12 · quiet 0.03 | A merger's ripple and chirp. The ripple's front runs out at `speed` S/s of the merged hole, `width` S wide, bending the image by up to `bend` of its width, for `life` s of game time: 40 S, past the edge of the default view. `sheen` lights its crests (small, since the output pass's sRGB curve lifts it a lot). Strength is `floor` + (1 − `floor`) · 4m₁m₂/(m₁ + m₂)², so 1 for equal masses, 0.71 at 1:5 and 0.38 at 1:100, times `heardFrom()`: 1/(1 + (d / (`hear` · REACH · S))²) with S yours, half at 12 reach radii. Under `quiet` nothing plays or shows. The distant thud uses `heardFrom()` too. |
 
 Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, radius 0.4, threshold 0.55.
 
@@ -206,6 +208,7 @@ Check these before adding content:
 | Limit | Default | What happens when exceeded |
 |-------|--------:|----------------------------|
 | `MAX_WARPS` | 8 | The number of roaming holes that warp **and capture** stars. Only the first 8 live roamers (you plus 7 rivals) do either, so new rivals past the opening only appear while fewer than 7 are about. It's a shader loop bound, so raising it costs little. |
+| `MAX_RIPPLES` | 4 | Mergers' ripples running at once. A new one replaces the oldest. A shader loop bound, like `MAX_LENSES`. |
 | `MAX_LENSES` | 32 | The number of black holes the lens pass can draw at once. Past the opening there can be more than 32 about, so the 32 biggest on screen are drawn. The Video tab's lighter presets draw fewer (`lenses` in `QUALITY`, at most this). |
 | `DISK_CAPACITY` | 32,768 | Captured stars in flight across all disks. When the pool is full, capture pauses until particles are absorbed. |
 | `CAPTURES_PER_FRAME` | 1,500 | Spreads big captures over several frames. Raising it gives faster feeding on fast machines, but frame spikes on slow ones. |
