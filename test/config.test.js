@@ -57,6 +57,15 @@ describe('config', () => {
     expect(LESSONS.zoom * CAMERA_DISTANCE).toBeLessThan(CAMERA_FARTHEST * 0.8);
   });
 
+  // A control lesson nobody acts on (hints.js) gives up after LESSONS.loops loops: long enough to be seen, short
+  // enough that someone who won't boost isn't stuck with it.
+  it('gives up on an unanswered control lesson after a while, at the end of a loop', () => {
+    expect(Number.isInteger(LESSONS.loops)).toBe(true);
+    expect(LESSONS.loops).toBeGreaterThanOrEqual(2);
+    expect(LESSONS.loops * LESSONS.period).toBeGreaterThanOrEqual(10);
+    expect(LESSONS.loops * LESSONS.period).toBeLessThanOrEqual(30);
+  });
+
   it('lets you escape every hunt by boosting', () => {
     const slowest = Math.cbrt(1 / HUNT_PREY) * Math.exp(((HAWKING + BOOST_COST) * HUNT_TIME) / 3) * RIVAL_PACE.hunt;
     expect(slowest).toBeLessThan(BOOST);

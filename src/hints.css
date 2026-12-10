@@ -2,7 +2,8 @@
    Above the HUD (5), below the end-of-game card (11). Nothing here takes clicks. */
 
 .bh-hints {
-  --period: 4.4s; /* one fade in, gesture and fade out; every animation in a lesson shares it, so they stay in step */
+  --period: 4.4s; /* one fade in, gesture and fade out; every animation in a lesson shares it, so they stay in step.
+                     hints.js sets it from LESSONS.period, so it can tell when a loop has faded out */
   --glow: rgba(255, 210, 160, 0.9);
 
   position: fixed;
