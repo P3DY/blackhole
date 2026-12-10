@@ -132,6 +132,24 @@ export function createSettings() {
       return input;
     },
 
+    // A slider from 0 to 1, in `parent`, with its label above it. `onInput(value)` runs as you drag it. Returns the
+    // input, whose `valueAsNumber` is 0–100.
+    addSlider(parent, label, title, onInput) {
+      const row = document.createElement('label');
+      row.className = 'bh-slider';
+      row.title = title;
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = '100';
+      input.step = '1';
+      input.addEventListener('input', () => onInput(input.valueAsNumber / 100));
+      input.addEventListener('change', () => input.blur()); // a focused slider would take the arrow keys from steering
+      row.append(label, input);
+      parent.append(row);
+      return input;
+    },
+
     // One radio button per [key, label, title] in `group`. `onPick(key)` runs on every click, even on the
     // current choice. Returns the inputs by key.
     addChoices(group, choices, onPick) {
@@ -209,6 +227,18 @@ export function readFlag(storage) {
 
 export function writeFlag(storage, value) {
   writeChoice(storage, value ? '1' : '0');
+}
+
+// A stored number from 0 to 1, else `fallback`.
+export function readLevel(storage, fallback) {
+  let value = null;
+  try {
+    value = localStorage.getItem(storage);
+  } catch {
+    // unavailable storage just means nothing was stored
+  }
+  const level = value === null || value === '' ? NaN : Number(value);
+  return Number.isFinite(level) ? Math.min(Math.max(level, 0), 1) : fallback;
 }
 
 // A stored choice if it's one of `options`, else `fallback` (or the first option, if that isn't one either).

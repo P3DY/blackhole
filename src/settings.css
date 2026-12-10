@@ -170,6 +170,40 @@
   outline-offset: 2px;
 }
 
+/* A slider: its label above a thin track, the part up to the thumb in the switches' warm colour. */
+.bh-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  user-select: none;
+  transition: opacity 0.2s;
+}
+
+.bh-slider:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.bh-slider.dim {
+  opacity: 0.4;
+}
+
+.bh-slider input {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  accent-color: rgba(255, 176, 112, 0.9);
+  touch-action: none; /* dragging it doesn't scroll the panel */
+}
+
+.bh-slider input:focus-visible {
+  outline: 1px solid #c8d0e0;
+  outline-offset: 2px;
+}
+
 /* A group of choices under a small heading, set off from anything above it on its page. */
 .bh-group {
   margin-top: 6px;

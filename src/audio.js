@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AUDIO, DRAG, REACH, STORAGE, THRUST } from './config.js';
-import { readChoice, readFlag, writeChoice, writeFlag } from './settings.js';
+import { readChoice, readFlag, readLevel, writeChoice, writeFlag } from './settings.js';
 import { mulberry32 } from './utils.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -40,12 +40,19 @@ const FEEDS = [
 const FEED_STORAGE = `${STORAGE}:feeding`;
 const PREVIEW = 2.5; // seconds you hear a feeding sound when you pick it, as if feeding hard
 
-// Each switch in the settings menu, remembered in localStorage. `sound` is the master mute (M).
-const SWITCHES = [
-  { key: 'sound', label: 'Sound', storage: `${STORAGE}:muted` },
-  { key: 'music', label: 'Music', storage: `${STORAGE}:music-muted` },
-  { key: 'effects', label: 'Effects', storage: `${STORAGE}:effects-muted` },
+// The master mute, a switch in the settings menu that M toggles too, remembered in localStorage.
+const MUTE_STORAGE = `${STORAGE}:muted`;
+// A slider under it for each bus, its level (0–1) remembered too. Music and Effects used to be switches, kept
+// under `was`: one that was off starts its sliders at 0.
+const VOLUMES = [
+  { key: 'music', label: 'Music', title: 'The score', was: 'music-muted' },
+  { key: 'ambience', label: 'Ambience', title: 'Wind, rumble and the growl of danger', was: 'effects-muted' },
+  { key: 'effects', label: 'Effects', title: 'Feeding, chimes and swallows', was: 'effects-muted' },
 ];
+const volumeStorage = (key) => `${STORAGE}:volume-${key}`;
+// A bus's gain at a slider's level: AUDIO's gain for it at the top, and the square of the level below that, since
+// that's closer to how loud it sounds. Halfway is about 12 dB down.
+export const loudness = (key, level) => AUDIO[key] * level * level;
 // Activation-triggering events (pointerdown only counts for a mouse, hence pointerup and touchend).
 const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown'];
 
@@ -56,14 +63,16 @@ const midi = (note) => 440 * 2 ** ((note - 69) / 12);
 // the first one doesn't stall the game. `camera` pans distant sounds. It adds its switches and the feeding sounds
 // to `settings` (the menu); M toggles the master mute too (game.js handles the key).
 export function createAudio({ camera, settings }) {
-  const off = Object.fromEntries(SWITCHES.map(({ key, storage }) => [key, readFlag(storage)]));
+  const levels = Object.fromEntries(
+    VOLUMES.map(({ key, was }) => [key, readLevel(volumeStorage(key), readFlag(`${STORAGE}:${was}`) ? 0 : 1)]),
+  );
   let feed = readChoice(FEED_STORAGE, FEEDS.map(([key]) => key), AUDIO.feeding);
   const menu = buildMenu();
 
   let ctx = null; // the context, once everything is built
   let parts = null; // the slow parts of building it, made ahead (see prepare())
   let unlocked = false; // whether a click, tap or key press has started the context
-  let muted = off.sound;
+  let muted = readFlag(MUTE_STORAGE);
   let master, horizon, musicBus, ambience, effects, reverb, feedSend, pink, brown;
   let wind, rumble, tension, vortex;
   let feedSound = null; // the chosen feeding sound, once built: { key, out, sources, follow }
@@ -131,11 +140,11 @@ export function createAudio({ camera, settings }) {
     glide(master.gain, AUDIO.master, 0.4);
     horizon = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: OPEN, Q: 0.7 });
     horizon.connect(master);
-    musicBus = new GainNode(ctx, { gain: off.music ? 0 : AUDIO.music });
+    musicBus = new GainNode(ctx, { gain: loudness('music', levels.music) });
     musicBus.connect(horizon);
-    ambience = new GainNode(ctx, { gain: off.effects ? 0 : AUDIO.ambience });
+    ambience = new GainNode(ctx, { gain: loudness('ambience', levels.ambience) });
     ambience.connect(horizon);
-    effects = new GainNode(ctx, { gain: off.effects ? 0 : AUDIO.effects });
+    effects = new GainNode(ctx, { gain: loudness('effects', levels.effects) });
     effects.connect(master);
     reverb.connect(effects);
 
@@ -332,11 +341,13 @@ export function createAudio({ camera, settings }) {
   const ahead = () => !muted && prepare();
   const preparing = window.requestIdleCallback ? requestIdleCallback(ahead, { timeout: 2000 }) : setTimeout(ahead, 500);
 
-  // Its tab in the settings menu: a switch for each of SWITCHES, then the feeding sounds.
+  // Its tab in the settings menu: the master mute, a slider for each of VOLUMES, then the feeding sounds.
   function buildMenu() {
     const page = settings.addTab('Sound');
-    const inputs = {};
-    for (const { key, label } of SWITCHES) inputs[key] = settings.addSwitch(page, label, key === 'sound' ? 'M toggles' : '', (on) => set(key, !on));
+    const sound = settings.addSwitch(page, 'Sound', 'M toggles', (on) => setMuted(!on));
+    const volume = settings.addGroup(page, 'Volume');
+    const sliders = {};
+    for (const { key, label, title } of VOLUMES) sliders[key] = settings.addSlider(volume, label, title, (level) => setLevel(key, level));
 
     // Which feeding sound plays. Picking one (even the current one) plays it for a moment.
     const feeding = settings.addGroup(page, 'Feeding');
@@ -345,28 +356,26 @@ export function createAudio({ camera, settings }) {
 
     return {
       draw() {
-        for (const { key } of SWITCHES) inputs[key].checked = !off[key];
+        sound.checked = !muted;
+        for (const { key } of VOLUMES) sliders[key].value = String(Math.round(levels[key] * 100));
         choices[feed].checked = true;
-        // Music and effects only matter while the sound is on, and the feeding sounds while effects are on.
-        for (const key of ['music', 'effects']) inputs[key].closest('label').classList.toggle('dim', off.sound);
-        feeding.classList.toggle('dim', off.sound || off.effects);
+        // The sliders only matter while the sound is on, and the feeding sounds while effects can be heard.
+        volume.classList.toggle('dim', muted);
+        feeding.classList.toggle('dim', muted || levels.effects === 0);
       },
     };
   }
   menu.draw();
 
-  function set(key, value) {
-    if (key === 'sound') return setMuted(value);
-    off[key] = value;
-    writeFlag(SWITCHES.find((s) => s.key === key).storage, value);
+  // Moving a slider. Effects plays the feeding sound while you move it, so there's something to hear it by.
+  function setLevel(key, level) {
+    levels[key] = level;
+    writeChoice(volumeStorage(key), String(level));
     menu.draw();
     if (!ctx) return;
-    if (key === 'music') glide(musicBus.gain, value ? 0 : AUDIO.music, 0.1);
-    else {
-      // Effects covers the ambience too: wind, rumble and tension.
-      glide(effects.gain, value ? 0 : AUDIO.effects, 0.1);
-      glide(ambience.gain, value ? 0 : AUDIO.ambience, 0.1);
-    }
+    const bus = { music: musicBus, ambience, effects }[key];
+    glide(bus.gain, loudness(key, level), 0.05);
+    if (key === 'effects') previewUntil = Math.max(previewUntil, ctx.currentTime + 0.6);
   }
 
   function chooseFeed(key) {
@@ -379,8 +388,8 @@ export function createAudio({ camera, settings }) {
   }
 
   function setMuted(value) {
-    muted = off.sound = value;
-    writeFlag(SWITCHES[0].storage, value);
+    muted = value;
+    writeFlag(MUTE_STORAGE, value);
     menu.draw();
     if (muted) {
       if (!ctx) return;
@@ -485,7 +494,7 @@ export function createAudio({ camera, settings }) {
       glide(tension.filter.frequency, 70 + 450 * threat, 0.3);
       glide(tension.rate.frequency, 1.5 + 5 * threat, 0.3);
       glide(tension.gain.gain, 0.45 * threat * threat, 0.3);
-      glide(musicBus.gain, off.music ? 0 : AUDIO.music * (1 - 0.4 * threat), 0.5); // the music backs off when it's dangerous
+      glide(musicBus.gain, loudness('music', levels.music) * (1 - 0.4 * threat), 0.5); // the music backs off when it's dangerous
 
       // Slow motion: the music drags down to half speed and the world goes muffled. Once you're falling in,
       // fall() and swallowed() have these instead.
