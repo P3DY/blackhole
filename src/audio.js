@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AUDIO, DRAG, REACH, STORAGE, THRUST } from './config.js';
+import { AUDIO, DRAG, MERGER, STORAGE, THRUST, heardFrom } from './config.js';
 import { readChoice, readFlag, readLevel, writeChoice, writeFlag } from './settings.js';
 import { mulberry32 } from './utils.js';
 
@@ -431,6 +431,14 @@ export function createAudio({ camera, settings }) {
     }
   }
 
+  // Left to right (-0.8..0.8), where `position` is from `listener` as the camera faces.
+  function panOf(position, listener) {
+    offset.subVectors(position, listener.position).setY(0);
+    const distance = offset.length();
+    right.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+    return distance > 0 ? 0.8 * clamp(offset.dot(right) / distance, -1, 1) : 0;
+  }
+
   // A star crossing your shadow, louder when many land at once.
   function chime(count) {
     const level = 0.06 + 0.1 * Math.min(1, Math.log2(1 + count) / 6);
@@ -543,13 +551,15 @@ export function createAudio({ camera, settings }) {
     // Two other black holes merged at `position`: a muffled thud, quieter the further it is from you.
     distant(position, player) {
       if (!running() || player.state !== 'alive') return;
-      offset.subVectors(position, player.position).setY(0);
-      const distance = offset.length();
-      const volume = 1 / (1 + (distance / (12 * REACH * player.shadow)) ** 2);
-      if (volume < 0.03) return;
-      right.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
-      const pan = distance > 0 ? 0.8 * clamp(offset.dot(right) / distance, -1, 1) : 0;
-      shot('distant', 0.7, pan, volume);
+      const distance = offset.subVectors(position, player.position).setY(0).length();
+      const volume = heardFrom(distance, player.shadow);
+      if (volume >= MERGER.quiet) shot('distant', 0.7, panOf(position, player), volume);
+    },
+
+    // Two black holes merged at `position`, heard by `listener` (you, or whatever swallowed you): the chirp of
+    // their gravitational waves, at `strength` (0..1, see mergerStrength() in config.js), panned toward it.
+    chirp(position, listener, strength) {
+      if (running()) shot('chirp', 0.6, panOf(position, listener), strength);
     },
 
     // Silences anything still ringing and lifts the horizon filter.
@@ -675,6 +685,10 @@ const EFFECTS = {
   // You're gone: one last thud.
   swallowed: { length: 4, play: (c, out, noises) => boom(c, out, noises, { from: 75, to: 22, length: 4, level: 1, grit: 0.8, bright: 900 }) },
 
+  // Two black holes merged: their gravitational waves' chirp. An inspiral rising ever faster in pitch and loudness
+  // up to the merger, then a short ringdown at the pitch it reached.
+  chirp: { length: 1.4, play: (c, out) => chirp(c, out, { from: 50, to: 330, merge: 0.75, ring: 0.12 }) },
+
   // Two other black holes merged: a muffled thud.
   distant: { length: 2, play: (c, out, noises) => boom(c, out, noises, { from: 90, to: 30, length: 2, level: 0.6, grit: 0.5, bright: 500 }) },
 };
@@ -711,6 +725,31 @@ function boom(c, out, { brown }, { from, to, length, level, grit, bright }) {
   hiss.gain.linearRampToValueAtTime(grit, 0.01);
   hiss.gain.exponentialRampToValueAtTime(0.0001, length);
   noise(c, brown, 0, length).connect(filter).connect(hiss).connect(out);
+}
+
+// A gravitational wave's chirp, sped up into hearing: as two black holes spiral together their orbit's pitch rises
+// as (time left)^-3/8 and its loudness as pitch^2/3, from `from` Hz to `to` Hz at `merge` seconds. Then the merged
+// hole rings down, a tone a little higher dying away with time constant `ring`. An octave above, quieter, for
+// small speakers.
+function chirp(c, out, { from, to, merge, ring }) {
+  const steps = 128;
+  const end = 1 - (from / to) ** (8 / 3); // the share of the time to coalescence the sweep runs for
+  const pitch = new Float32Array(steps);
+  const loudness = new Float32Array(steps);
+  for (let i = 0; i < steps; i++) {
+    pitch[i] = from * (1 - (end * i) / (steps - 1)) ** -0.375;
+    loudness[i] = 0.6 * (pitch[i] / to) ** (2 / 3) * Math.min(1, i / 12); // faded in, so it doesn't click
+  }
+  const body = new GainNode(c, { gain: 0 });
+  body.gain.setValueCurveAtTime(loudness, 0, merge);
+  body.gain.setTargetAtTime(0, merge + 0.001, ring); // just after the curve, which can't overlap other events
+  body.connect(out);
+  for (const [type, octave, gain] of [['sine', 1, 1], ['triangle', 2, 0.25]]) {
+    const wave = tone(c, type, from * octave, 0, merge + ring * 8);
+    wave.frequency.setValueCurveAtTime(pitch.map((f) => f * octave), 0, merge);
+    wave.frequency.setTargetAtTime(to * 1.15 * octave, merge + 0.001, ring);
+    wave.connect(new GainNode(c, { gain })).connect(body);
+  }
 }
 
 // --- Synthesis helpers (for live and offline contexts alike) ------------------------

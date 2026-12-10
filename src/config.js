@@ -92,6 +92,12 @@ export const ORBIT_SPEED = 4; // angular speed at the shadow's edge (rad/s), fal
 export const INFLOW = 0.35; // inward speed per unit of radius (1/s)…
 export const INFLOW_MIN = 0.4; // …plus this many shadow radii per second, so matter doesn't hover outside the shadow
 export const SETTLE = 4; // how quickly captured matter settles into the flow (1/s)
+// Doppler beaming: disk matter orbits at `speed` of the speed of light at the shadow's edge, slower further out (as
+// r^-0.5, like the orbit), and is drawn brighter by the Doppler factor cubed where it moves toward the camera,
+// dimmer where it moves away (up to `most` times as bright), and its color is shifted by `shift` per doubling of that
+// factor (bluer coming, redder going). So the side of every disk turning toward you is the bright one, the more so
+// the more edge-on you see it.
+export const BEAMING = { speed: 0.35, most: 3, shift: 0.25 };
 
 export const JET_CAPACITY = 4096;
 export const JET_SPEED = 12; // shadow radii per second
@@ -106,6 +112,24 @@ export const MAX_WARPS = 8;
 export const STAR_SIZE = 14; // point size scale, multiplied by the device pixel ratio
 export const MAX_LENSES = 32;
 export const EINSTEIN = 1.3; // Einstein-ring radius, in shadow radii
+
+// --- Mergers ----------------------------------------------------------------------
+//
+// Two black holes merging ring out gravitational waves: a chirp, and a ripple that runs out across the screen from
+// where they met (in the lens pass, not the warp). The ripple's front leaves at `speed` of the merged hole's shadow
+// radii per second, `width` of them wide, and bends the image by up to `bend` of that width, with a faint sheen on its
+// crests (`sheen` at full strength) so it shows against empty space, fading out over `life` seconds of game time.
+// At most MAX_RIPPLES ripple at once; a new one takes the oldest's place.
+//
+// How strong a merger is goes by its masses (mergerStrength()): 1 for equal masses, falling toward `floor` for a
+// much smaller one. It's heard and seen the less the further it is from you (heardFrom()): half as loud at `hear`
+// of your reach radii away. Under `quiet` of full strength it isn't played or drawn at all.
+export const MAX_RIPPLES = 4;
+export const MERGER = { speed: 20, width: 3, bend: 0.5, sheen: 0.015, life: 2, floor: 0.35, hear: 12, quiet: 0.03 };
+// 4·m1·m2 / (m1 + m2)²: the symmetric mass ratio, scaled so equal masses give 1, which is how gravitational wave
+// strength goes with the masses.
+export const mergerStrength = (a, b) => MERGER.floor + (1 - MERGER.floor) * ((4 * a * b) / Math.max((a + b) ** 2, 1e-30));
+export const heardFrom = (distance, shadow) => 1 / (1 + (distance / (MERGER.hear * REACH * Math.max(shadow, 1e-9))) ** 2);
 
 // --- Who outweighs whom -----------------------------------------------------------
 //

@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { EINSTEIN, MAX_HOLES, MAX_LENSES } from './config.js';
+import { EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MERGER } from './config.js';
 import { lensFragmentShader, passVertexShader } from './shaders.js';
 
 // The post-processing chain the scene is drawn through: the lens pass, which bends light around the black holes
@@ -28,6 +28,9 @@ export function createPost({ renderer, scene, camera, drawSize }) {
         uLensCount: { value: 0 },
         uAspect: { value: 1 },
         uPixel: { value: 0.001 },
+        uRipples: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4()) },
+        uBends: { value: new Array(MAX_RIPPLES).fill(0) },
+        uRippleCount: { value: 0 },
       },
     }),
   );
@@ -98,6 +101,34 @@ export function createPost({ renderer, scene, camera, drawSize }) {
     lensPass.uniforms.uLensCount.value = count;
   }
 
+  // --- Ripples ---
+
+  // The mergers whose gravitational waves are still running out: where each happened, the merged hole's shadow
+  // radius then, its strength (0..1) and its age in game seconds. Oldest first.
+  const ripples = [];
+
+  // Ages the ripples by `delta` and hands those still running to the lens pass. Each spreads at its own size in
+  // the world, so a merger further from the camera draws a smaller ripple.
+  function writeRipples(delta) {
+    for (const ripple of ripples) ripple.age += delta;
+    while (ripples.length && ripples[0].age >= MERGER.life) ripples.shift();
+    const uniforms = lensPass.uniforms;
+    let count = 0;
+    for (const { position, size, strength, age } of ripples) {
+      projected.copy(position).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -projected.z;
+      if (depth <= camera.near) continue;
+      const scale = 1 / (2 * depth * tanHalfFov()); // world units → fractions of screen height
+      projected.applyMatrix4(camera.projectionMatrix);
+      const width = MERGER.width * size * scale;
+      const fade = (1 - age / MERGER.life) ** 2;
+      uniforms.uRipples.value[count].set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5, MERGER.speed * size * age * scale, width);
+      uniforms.uBends.value[count] = MERGER.bend * width * strength * fade * Math.min(1, age * 8); // eased in
+      count++;
+    }
+    uniforms.uRippleCount.value = count;
+  }
+
   return {
     // Follows a new drawing buffer size (already in `drawSize`) or pixel ratio.
     fit(ratio) {
@@ -116,9 +147,21 @@ export function createPost({ renderer, scene, camera, drawSize }) {
       bloomPass.enabled = on;
     },
 
+    // A merger at `position` sends out a ripple, `size` being the merged hole's shadow radius and `strength` how
+    // strong it is (0..1).
+    ripple(position, size, strength) {
+      if (ripples.length >= MAX_RIPPLES) ripples.shift();
+      ripples.push({ position: position.clone(), size, strength, age: 0 });
+    },
+
+    clearRipples() {
+      ripples.length = 0;
+    },
+
     // Writes this frame's lenses from `holes`, with the camera already placed: every black hole that isn't gone
-    // and is big enough on screen, its photon ring brightened by its appetite (`player`'s a little more).
-    drawLenses(holes, player) {
+    // and is big enough on screen, its photon ring brightened by its appetite (`player`'s a little more). Then
+    // the ripples, `delta` seconds of game time on.
+    drawLenses(holes, player, delta) {
       candidateCount = 0;
       lensPass.uniforms.uAspect.value = camera.aspect;
       lensPass.uniforms.uPixel.value = 1 / (drawSize.y * pixelRatio);
@@ -128,6 +171,7 @@ export function createPost({ renderer, scene, camera, drawSize }) {
         addLens(hole.position, hole.size, brightness, hole.tint);
       }
       writeLenses();
+      writeRipples(delta);
     },
 
     // Compiles every shader in the scene, hidden objects included, with the composer's buffer bound, since the
