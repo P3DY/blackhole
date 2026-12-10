@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { PULL, REACH, THRUST, WARP, shadowOf } from './config.js';
+import { PULL, REACH, RINGS, THRUST, WARP, shadowOf } from './config.js';
 
-const { smoothstep } = THREE.MathUtils;
+const { clamp, smoothstep } = THREE.MathUtils;
 
 // You, the rivals and the galaxy cores are all the same kind of object. `key` names it for good, across
 // checkpoints, and `article` says its name reads "the …" in a sentence ("the Triangulum core", but "Sköll").
@@ -32,6 +32,15 @@ export function createHole(kind, name, mass, { key = `${kind}:${name}`, article 
     cuedAt: -Infinity, // game time it last did
     ai: null, // rivals only: { mode, galaxy, timer, rest }
   };
+}
+
+// Which side of you a black hole weighing `mass` is on, and how far, for you weighing `yours`: 0 at RINGS.blend[0]
+// times your mass or less (prey), ½ at a tie, 1 at RINGS.blend[1] times or more (a threat), in even steps of log
+// mass on each side. Its rings' colors run from blue through violet to red by it.
+export function sideOf(mass, yours) {
+  const ratio = Math.log(Math.max(mass, 1e-30) / Math.max(yours, 1e-30));
+  const [low, high] = RINGS.blend;
+  return ratio < 0 ? 0.5 - 0.5 * clamp(ratio / Math.log(low), 0, 1) : 0.5 + 0.5 * clamp(ratio / Math.log(high), 0, 1);
 }
 
 // How close `mover` can get to a heavier `hole` and still get away: where the pull beats its thrust

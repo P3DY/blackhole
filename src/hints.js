@@ -19,7 +19,7 @@ const learnedStorage = (key) => `${STORAGE}:learned-${key}`;
 
 // What time slows down for, the first time each happens: nearing a black hole heavier than you, or a lighter one.
 const MOMENTS = {
-  heavier: ['Heavier than you', 'Don’t cross its red ring'],
+  heavier: ['Heavier than you', 'Don’t cross its ring'],
   lighter: ['Lighter than you', 'Bring it inside your reach to swallow it'],
 };
 

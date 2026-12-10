@@ -103,12 +103,16 @@ export const EINSTEIN = 1.3; // Einstein-ring radius, in shadow radii
 // --- Who outweighs whom -----------------------------------------------------------
 //
 // Every black hole shows whether it outweighs you, in the world rather than the HUD. Its photon ring takes a
-// tint: `heavier` or `lighter`, while yours stays `you`. Near you it also gets a ring: solid red at its danger
-// radius if it's heavier, dashed blue at `RINGS.prey` shadow radii if it's lighter.
-export const TINTS = { you: '#ffddad', heavier: '#ff6a50', lighter: '#9ad8ff' };
+// tint, while yours stays `you`. Near you it also gets a ring: solid at its danger radius if it's heavier, dashed
+// at `RINGS.prey` shadow radii if it's lighter. Both colors run by how its mass compares with yours, from `lighter`
+// (blue) at `RINGS.blend[0]` times your mass or less, through `tie` (violet) at a tie, to `heavier` (red) at
+// `RINGS.blend[1]` times or more, in even steps of log mass (sideOf() in holes.js).
+export const TINTS = { you: '#ffddad', heavier: '#ff6a50', tie: '#c49cff', lighter: '#9ad8ff' };
 export const RINGS = {
   heavier: '#ff4040',
+  tie: '#b060ff',
   lighter: '#5ee7ff',
+  blend: [0.5, 2],
   prey: 2.5, // shadow radii from a lighter black hole's centre
   dashes: 24,
   floor: 0.3, // a prey ring's opacity, and the least a danger ring fades to…
