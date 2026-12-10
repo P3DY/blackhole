@@ -43,3 +43,33 @@ describe('cosmos', () => {
     });
   });
 });
+
+describe('progress toward the universe', () => {
+  it('runs from 0 at the start to 1 at UNIVERSE_MASS, by tier', async () => {
+    const { progressOf } = await import('../src/cosmos.js');
+    const { START_MASS, UNIVERSE_MASS, TIER_GROWTH, massTier } = await import('../src/config.js');
+    expect(progressOf(START_MASS).share).toBe(0);
+    expect(progressOf(UNIVERSE_MASS).share).toBeCloseTo(1, 12);
+    expect(progressOf(UNIVERSE_MASS * 1e6).share).toBe(1);
+    const tenth = TIER_GROWTH ** (3 * 0.1 * massTier(UNIVERSE_MASS));
+    expect(progressOf(tenth).share).toBeCloseTo(0.1, 9);
+  });
+
+  it('names the scale you are at', async () => {
+    const { OPENING_TITLE, progressOf } = await import('../src/cosmos.js');
+    const { BANDS, TIER_GROWTH } = await import('../src/config.js');
+    const atTier = (tier) => TIER_GROWTH ** (3 * tier);
+    expect(progressOf(atTier(3)).title).toBe(OPENING_TITLE);
+    for (const band of BANDS) expect(progressOf(atTier(band.from + 0.1)).title).toBe(band.title);
+  });
+
+  it('marks where each scale inside the observable universe starts, in order', async () => {
+    const { SCALE_MARKS } = await import('../src/cosmos.js');
+    const { BANDS, UNIVERSE_MASS, massTier } = await import('../src/config.js');
+    expect(SCALE_MARKS).toHaveLength(BANDS.filter((band) => band.from < massTier(UNIVERSE_MASS)).length);
+    SCALE_MARKS.forEach((share, i) => {
+      expect(share).toBeGreaterThan(i ? SCALE_MARKS[i - 1] : 0);
+      expect(share).toBeLessThan(1);
+    });
+  });
+});

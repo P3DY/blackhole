@@ -65,9 +65,6 @@ const { clamp, damp, smoothstep } = THREE.MathUtils;
 
 const HANDLED_KEYS = new Set(Object.values(KEYS).flat());
 
-// What the end card says you reached while you're still among the opening's galaxies.
-const OPENING_TITLE = 'Galaxies';
-
 // Builds the whole game into a new scene and takes over the camera and controls it's given. `opening` is the
 // opening's { plan, parts } from loadOpening() (opening.js); without it, the opening is built here, which takes
 // a couple of seconds on a phone.
@@ -285,7 +282,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   // A galaxy record by key: the opening's, or a cell's while the streamer has it.
   const galaxyByKey = (key) => openingByKey.get(key) ?? streamer.records.get(key) ?? null;
 
-  const stats = { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1, reached: OPENING_TITLE };
+  const stats = { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1 };
   let won = false;
   // Each core or rival you swallow saves a checkpoint, once it's safe, and retry() goes back to the last one.
   let checkpoint = null;
@@ -499,7 +496,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     for (const { name, mass, x, z, home } of plan.rivals) spawnRival(name, mass, x, z, opening[home]);
 
     disk.clear();
-    Object.assign(stats, { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1, reached: OPENING_TITLE });
+    Object.assign(stats, { time: 0, stars: 0, cores: 0, rivals: 0, peakMass: START_MASS, band: -1 });
     won = false;
     visited.clear();
     hud.clearPlaces();
@@ -732,7 +729,6 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     const band = bandOf(massTier(player.mass));
     if (band > stats.band) {
       stats.band = band;
-      stats.reached = BANDS[band].title;
       hud.notePlace(BANDS[band].title, true);
     }
     eachGalaxy((galaxy) => {
@@ -937,7 +933,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         retryHeld += realDelta;
         if (retryHeld >= RETRY_HOLD || player.state !== 'alive') retry();
       }
-      hud.setStatus(stopped && !settings.isOpen, retryHeld > 0 ? retryHeld / RETRY_HOLD : 0, fingers);
+      hud.setStatus(stopped && !settings.isOpen, retryHeld > 0 ? retryHeld / RETRY_HOLD : 0, fingers, player.mass);
       if (player.state === 'alive') stats.time += delta;
       profiler?.mark('start');
 
