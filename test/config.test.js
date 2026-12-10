@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHECKPOINT,
+  COMPASS,
   BOOST,
   BOOST_COST,
   CAMERA_DISTANCE,
@@ -18,6 +19,7 @@ import {
   REACH,
   RIVAL_PACE,
   STARS_MASS,
+  STAR_CAP,
   STREAM,
   TIER_GROWTH,
   arrivalMass,
@@ -90,5 +92,14 @@ describe('config', () => {
     expect(CHECKPOINT.leaveSafe).toBeLessThan(CHECKPOINT.safe);
     expect(CHECKPOINT.leaveSafe).toBeGreaterThanOrEqual(1.5);
     expect(CHECKPOINT.leaveGap).toBeGreaterThan(0);
+  });
+
+  // The compass shouldn't send you where stars are worth much less to you (starWorth()): at the furthest it points,
+  // they still give three quarters of their worth. And it still reaches a whole tier up, the next ring past the
+  // opening, once you've nearly eaten your way to it.
+  it('points the compass no further ahead than stars still feed you', () => {
+    expect(STAR_CAP / COMPASS.fit[1]).toBeGreaterThanOrEqual(0.75);
+    expect(COMPASS.fit[1]).toBeGreaterThanOrEqual(TIER_GROWTH ** 3 * 0.95);
+    expect(STAR_CAP).toBeGreaterThan(1);
   });
 });
