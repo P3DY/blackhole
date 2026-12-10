@@ -131,6 +131,13 @@ export const MERGER = { speed: 20, width: 3, bend: 0.5, sheen: 0.015, life: 2, f
 export const mergerStrength = (a, b) => MERGER.floor + (1 - MERGER.floor) * ((4 * a * b) / Math.max((a + b) ** 2, 1e-30));
 export const heardFrom = (distance, shadow) => 1 / (1 + (distance / (MERGER.hear * REACH * Math.max(shadow, 1e-9))) ** 2);
 
+// The gravitational waves carry momentum away unevenly, so a merged hole that roams is kicked, in a random direction on
+// the plane, at kickSpeed() of its own shadow radii per second: KICK for equal masses, falling as the square of the
+// symmetric mass ratio (4·m1·m2 / (m1 + m2)², as for mergerStrength()), so a small meal barely moves it. Drag alone
+// stops a kick within kickSpeed() / DRAG shadow radii, 30 for equal masses. Cores don't move, so they aren't kicked.
+export const KICK = 60;
+export const kickSpeed = (a, b) => KICK * ((4 * a * b) / Math.max((a + b) ** 2, 1e-30)) ** 2;
+
 // --- Who outweighs whom -----------------------------------------------------------
 //
 // Every black hole shows whether it outweighs you, in the world rather than the HUD. Its photon ring takes a

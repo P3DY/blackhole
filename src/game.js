@@ -34,6 +34,7 @@ import {
   UNIVERSE_SEED,
   arrivalMass,
   heardFrom,
+  kickSpeed,
   massTier,
   mergerStrength,
   radiusOf,
@@ -43,7 +44,7 @@ import { diskVertexShader, fieldVertexShader, jetVertexShader, ringFragmentShade
 import { buildOpening, fieldsOf } from './fields.js';
 import { bandOf, cellAt } from './cosmos.js';
 import { createStreamer, pack, unpack } from './stream.js';
-import { createHole, dangerRadius, planarDistance, sideOf, spiralIn } from './holes.js';
+import { coastingDistance, createHole, dangerRadius, planarDistance, sideOf, spiralIn } from './holes.js';
 import { createDisk } from './disk.js';
 import { createJets } from './jets.js';
 import { createCapture } from './capture.js';
@@ -692,6 +693,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     merge(victim, eater);
     victim.state = 'gone';
     victim.size = 0;
+    kick(eater, victim.mass);
     eater.mass += victim.mass;
 
     // Anything still falling into the victim, and its accretion disk, now belongs to the eater.
@@ -722,6 +724,16 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     if (strength < MERGER.quiet) return;
     audio.chirp(eater.position, listener, strength);
     if (!reducedMotion()) post.ripple(eater.position, shadowOf(eater.mass + victim.mass), strength);
+  }
+
+  // The merged hole recoils from the gravitational waves it sent out: hardest for equal masses, hardly at all for a
+  // small meal (kickSpeed()). The direction is random. Cores stay where their galaxy holds them.
+  function kick(eater, mass) {
+    if (eater.kind === 'core') return;
+    const speed = kickSpeed(mass, eater.mass) * shadowOf(eater.mass + mass);
+    const angle = Math.random() * 2 * Math.PI;
+    eater.velocity.x += speed * Math.cos(angle);
+    eater.velocity.z += speed * Math.sin(angle);
   }
 
   // Lets go of rivals you've long outgrown, once they're out of the way, and rivals left far behind, which makes
@@ -924,6 +936,11 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       const position = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).setLength(ahead * REACH * player.size);
       merge({ mass: share * player.mass, position }, { mass: player.mass, position: position.add(player.position) });
     },
+    // A rival `share` of your mass (under 1) beside you, inside your reach, so you swallow it the usual way and are
+    // kicked. False if there's no slot for it.
+    feed: (share = 0.9) => !!spawnRival('Test', share * player.mass, player.position.x + player.size, player.position.z, opening[0], 'rival:test'),
+    // Your speed, in your shadow radii per second, to see a kick by.
+    speed: () => Math.hypot(player.velocity.x, player.velocity.z) / player.shadow,
   };
   // Every shader is compiled now, while the game loads. Otherwise the rings' would wait until the first one shows,
   // and on a phone compiling it stalls that frame, just as a black hole comes near. compile() includes hidden
@@ -1028,6 +1045,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       // dashed around anything lighter, red through violet to blue by mass. A hint lights up the black hole it's
       // explaining (last frame's, which is close enough).
       let danger = 0;
+      let risk = 0; // as danger, but from the nearest point you'd coast to (coastingDistance()), for the checkpoints
       let sideChange = null; // whether the black hole that just changed sides is now prey, if one did
       const hint = hints.focus;
       const calm = reducedMotion(); // a flare only brightens the ring, without swelling it
@@ -1055,7 +1073,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         if (!edible) {
           radius = dangerRadius(hole, player);
           opacity = Math.max(0.7 * (1 - smoothstep(distance, radius * 3, radius * 12)), opacity);
-          if (alive) danger = Math.max(danger, (radius / Math.max(distance, 1e-6)) ** 2);
+          if (alive) {
+            danger = Math.max(danger, (radius / Math.max(distance, 1e-6)) ** 2);
+            risk = Math.max(risk, (radius / Math.max(coastingDistance(player, hole.position), 1e-6)) ** 2);
+          }
         }
         const lit = hint?.hole === hole ? hint.glow : 0;
         opacity = Math.max(opacity, lit, hole.flash);
@@ -1087,11 +1108,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         hud.showVictory(stats);
       }
 
-      // A checkpoint for what you last swallowed, once nothing heavier is close and nothing is hunting you.
-      // Leaving stores where you are by a looser rule, since the next visit starts paused (see leave()).
+      // A checkpoint for what you last swallowed, once nothing heavier is close, nor where you're coasting (so a
+      // merger's kick can't carry a retry across a shadow), and nothing is hunting you. Leaving stores where you are by
+      // a looser rule, since the next visit starts paused (see leave()).
       const hunted = rivals.hunting();
-      safe = playing && !hunted && danger < 1 / CHECKPOINT.safe ** 2;
-      leavable = playing && !hunted && danger < 1 / CHECKPOINT.leaveSafe ** 2;
+      safe = playing && !hunted && risk < 1 / CHECKPOINT.safe ** 2;
+      leavable = playing && !hunted && risk < 1 / CHECKPOINT.leaveSafe ** 2;
       if (pending && safe) saveCheckpoint(pending);
       profiler?.mark('rings');
 
