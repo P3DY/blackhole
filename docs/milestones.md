@@ -130,7 +130,7 @@ The cheap, purely sensory part of [Physics that plays](roadmap.md#physics-that-p
 
 ### M12 · Merger kicks
 
-Status: Todo
+Status: Done
 
 [Mergers you can feel](roadmap.md#physics-that-plays): the merged hole is kicked, hardest for equal masses.
 

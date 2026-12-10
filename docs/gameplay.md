@@ -12,7 +12,7 @@ You lose when something heavier swallows you. The game-over card shows your run'
 
 ## Checkpoints
 
-Every core or rival you swallow saves a checkpoint, as soon as it's safe: nothing heavier within 8 of its danger radii (`CHECKPOINT.safe`), and no rival hunting you. That way a retry never puts you somewhere you can't escape. A line under your mass says "Checkpoint ·" and what you swallowed, then fades.
+Every core or rival you swallow saves a checkpoint, as soon as it's safe: nothing heavier within 8 of its danger radii (`CHECKPOINT.safe`), nor within that of anywhere you'd coast to if you let go, and no rival hunting you. So a merger's kick toward something heavier holds the checkpoint back until it has worn off. That way a retry never puts you somewhere you can't escape. A line under your mass says "Checkpoint ·" and what you swallowed, then fades.
 
 - **Retry** goes back to the last checkpoint: every star, black hole, accretion disk and stat as it was then. **R** does the same, as does Retry on the game-over card or in the Game tab of the settings menu. While you're alive, R has to be held for `RETRY_HOLD` (0.8 s), with a bar in the middle of the screen filling up, so a stray press next to WASD can't throw the run away. Once you've been swallowed, a press does it. With no checkpoint yet, it starts from the beginning.
 - **Start over** goes back to the beginning and throws the checkpoint away. In the settings menu it asks for a second press.
@@ -40,6 +40,8 @@ You, the rivals and the cores all follow the same rules every frame:
 A captured black hole spirals into its eater and shrinks as it goes. At 0.6 of the eater's shadow radius it's gone and its whole mass goes to the eater. Anything still falling into it, plus its accretion disk, passes to the eater as well.
 
 **Every merger rings out.** As the two become one, their gravitational waves play as a chirp (a sweep rising ever faster, then a short ringdown) and run out across the screen as a ripple that bends the stars behind it, with a faint sheen on its crests. Both are strongest for equal masses and weaker for a small meal, and quieter and smaller the further from you the merger is, down to nothing well out of sight (`MERGER`). Under reduced motion the ripple isn't drawn; the chirp still plays.
+
+**Every merger kicks.** The waves carry momentum away unevenly, so the merged hole recoils, in a random direction on the plane: up to 60 of its shadow radii per second for equal masses, four times your top speed, falling with the square of how close the masses are (`KICK`, `kickSpeed()`). Drag bleeds it off within a second or two, so the hardest kick throws you about 30 shadow radii (six reach radii, more than half a galaxy you've just arrived at) if you don't steer against it, and about 18 if you do. Swallowing a rival half your mass throws you about 24, one a tenth of your mass about 3, a nudge inside your own reach. So a rival near your own size is worth thinking about before you take it, beside a heavier core most of all. Rivals that merge are kicked too. Cores aren't: they stay where their galaxy holds them.
 
 ## Feeding
 

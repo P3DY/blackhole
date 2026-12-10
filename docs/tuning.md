@@ -14,12 +14,14 @@ S stands for a black hole's shadow radius throughout.
 | `HAWKING` | 0.003 | Hawking radiation: the share of your mass you lose every second, boosting or not (0.3%/s, so idling halves you in about 4 minutes). |
 | `BOOST_COST` | 0.015 | Extra mass lost per second while boosting and pushing, as a share of your mass (1.8%/s in total). |
 | `PULL` | 187 | Gravity strength, applied as `PULL · S³ / d²`. |
+| `KICK` | 60 | A merger's kick to the merged hole, in its S/s, for equal masses. `kickSpeed()` scales it by (4m₁m₂/(m₁ + m₂)²)²: 0.79 of it at 1:2, 0.41 at 1:4, 0.11 at 1:10. Cores aren't kicked. |
 
 The **point of no return** against a black hole your own size is `√(PULL / THRUST)` ≈ 2.5 S. Danger rings use the general form, `√(PULL · S_hole³ / (THRUST · S_you))`.
 
 - Scale `PULL` and `THRUST` together to change how fast things feel while keeping the same escape distances.
 - Raise `PULL` alone and the rings get bigger, so getting close to heavier holes becomes riskier.
 - Change `DRAG` to make movement floatier (lower) or snappier (higher) without changing gravity.
+- **A kick coasts `kickSpeed() / DRAG` S** on drag alone: 30 S for equal masses, six reach radii, about 18 S if you thrust against it. `test/merger.test.js` keeps the hardest past three reach radii, so it's felt, and within the radius of a galaxy you've just arrived at (50 S), and a 1:10 meal within your reach. Lower `DRAG` and kicks carry further. The square makes small meals barely matter; the real kick for holes that don't spin goes more like η²√(1 − 4η), which is zero at equal masses, but with spins the largest kicks come near equal masses (see [Spin](roadmap.md#physics-that-plays)).
 
 ## Size and scale
 
@@ -118,6 +120,7 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 
 - **Lower `safe` and a retry can start you too close.** Retrying puts you back at full speed, with no slowed moment to warn you (you've already seen it). At 8 danger radii you have room to turn away even if you were boosting straight at it (see [Hints](#hints) for the distances).
 - Raise it and checkpoints wait longer, so one might not be saved before you're swallowed. While you're feeding beside a heavier core, a checkpoint can't be saved until you leave it.
+- **Both tests measure from where you'd coast to,** not only where you are: the nearest point to the heavier hole along `velocity / DRAG` ahead of you (`coastingDistance()` in `holes.js`). So a merger's kick toward something heavier can't be saved into a checkpoint that a retry would carry across its shadow. At unboosted top speed that looks 7.5 S ahead, boosted 13.5 S, after the hardest kick 30 S.
 - **`leaveSafe` is low because the next visit starts paused.** It has to be under about 8 to work while you're eating a galaxy (at `safe`'s 8, nothing is stored anywhere inside about 0.9 of a tier-4 galaxy's radius, with its core 50× your mass). At 2 you're put back with a quarter of your thrust's worth of pull on you at most, and time to choose a way out. Much lower and a retry from there, which also starts paused, puts you where escaping is a matter of luck.
 - **`leaveGap`** only stops a save from being stored twice for nothing: hiding then closing the page, or switching away just after a checkpoint. Saving takes a few milliseconds, so it can be short, but it must stay above the time a reload takes in the smoke test's first pass (which saves, then reloads at once), or the save on leaving would replace the checkpoint it compares.
 
