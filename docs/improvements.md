@@ -8,16 +8,6 @@ When you fix one, take it out of this list, and update the other docs if it chan
 
 None known.
 
-## Balance
-
-From playing the opening for a couple of minutes on a desktop, with the mouse.
-
-- **Skipping ahead beats the main path.** A star is worth its galaxy's `STARS_MASS` × arrival mass divided by its star count, whoever eats it, so a Cartwheel star is worth about 17× a Sextans Dwarf star (0.0021 against 0.00012). Cartwheel (tier 2.6) is 22.3 from the start with a radius of 13.6, so its rim is under 5 from the starting galaxy's. Flying in a straight line along that rim for about 50 s took a new player from 1.0 to 5.5, past tier 1's arrival mass, without eating the home galaxy. The risk is small: Cartwheel's core has a danger radius of about 1.5 against a mass-1 player, in a galaxy 13.6 wide, and no rival hunts anything under a quarter of its mass. The same holds at every scale, since the mass a reach sweeps up grows with the galaxy's radius. Pick one:
-  - cap what a star gives as a share of the eater's mass (in `capture()` or where `disk.js` adds it up), so stars from far above your tier are worth no more than ones your size;
-  - make stars from a field more than a tier or so above you too heavy to pull loose, as faded fields already can't be eaten (`capture.js`);
-  - keep it as a strategy but make it dangerous: a wider danger radius for cores far heavier than you, or rivals that take small prey when it strays into their galaxy;
-  - or only move Cartwheel away from the start (`SIDE_TRIPS`, which reshuffles the opening), which hides the shortcut without closing it.
-
 ## Gameplay and UX
 
 Everything here should follow [Keeping it immersive](gameplay.md#keeping-it-immersive): say it in the world first, only when it matters, on request, fading with familiarity, and with bookkeeping kept out of play. The items below are written that way.
@@ -30,7 +20,6 @@ Everything here should follow [Keeping it immersive](gameplay.md#keeping-it-imme
   - **Fade, don't pop.** Use about 0.3 s, like the labels' `.bh-fade`. A lesson still lights the ring it's explaining even while rings are hidden.
   - **New players need the rings.** This belongs in the Interface setting below. *Guided* always shows rings, and *Minimal* hides them at rest. The M7 look-key lesson can mention that holding the key shows them. An "Always show rings" switch in the Game tab is for anyone who relies on them (for color blindness, the solid and dashed shapes already tell the two sides apart).
 - **An Interface setting in the Game tab:** *Minimal* (the compass only when starving, the labels on request as now, and the rings and other aids only when they matter or on the look key, as above) or *Guided* (the compass, labels and rings always on). It starts on Guided, and switches to Minimal once the lessons are done, unless you've chosen.
-- **The compass can point you up the shortcut.** It suggests galaxies that expect up to 6× your mass (`COMPASS.fit`), which is how far ahead skipping pays (see [Balance](#balance)). Narrow it if the shortcut is closed.
 - **The boost lesson never gives up.** It pulses low in the middle of the screen until you boost, which can be the whole session for someone who doesn't want to burn mass. Retire a control lesson after a few loops unseen (`teach()` in `hints.js`), or the first time you've grown a tier without it.
 - **Volume.** Sound, Music and Effects are switches. Sliders for the three buses (`AUDIO.music`, `ambience`, `effects`) would let you turn the music down without losing it.
 - **Gamepads.** There's no support. A stick maps straight onto `steerStick()` in `pointer.js` (thrust by how far it's pushed), a trigger onto boost, the right stick onto the camera, Start onto pause, and a face button onto the look key.

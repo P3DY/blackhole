@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAPTURES_PER_FRAME, DISK_CAPACITY, MAX_WARPS, REACH, SHADOW_SIZE } from './config.js';
+import { CAPTURES_PER_FRAME, DISK_CAPACITY, MAX_WARPS, REACH, SHADOW_SIZE, starWorth } from './config.js';
 import { queryGrid } from './grid.js';
 import { warpToward } from './holes.js';
 
@@ -16,7 +16,8 @@ export function createCapture({ fields, disk }) {
     for (const hole of warpers) warpToward(point, hole.position, REACH * hole.size);
   }
 
-  // Moves a star from its field into `hole`'s accretion disk, starting from where the warps drew it.
+  // Moves a star from its field into `hole`'s accretion disk, starting from where the warps drew it. It's worth
+  // what it is to `hole` (starWorth()), so stars from galaxies far above it give no more than ones its size.
   function capture(field, i, cos, sin, hole) {
     const k = i * 3;
     const lx = field.positions[k];
@@ -30,7 +31,7 @@ export function createCapture({ fields, disk }) {
 
     // Stars from far bigger galaxies are drawn huge; keep them in proportion to this disk.
     const scale = Math.min(field.scales[i], (3 * hole.shadow) / SHADOW_SIZE);
-    disk.add(spot, vx, vz, hole, field.colors, k, scale, field.masses[i]);
+    disk.add(spot, vx, vz, hole, field.colors, k, scale, starWorth(field.masses[i], field.share, hole.mass));
 
     field.alive[i] = 0;
     field.remaining--;

@@ -31,12 +31,15 @@ The **point of no return** against a black hole your own size is `√(PULL / THR
 | `TIER_GROWTH` | 1.6 | How much wider each galaxy tier is than the one before. |
 | `CORE_MASS` | 1.4 | A core's mass, as a multiple of its galaxy's arrival mass. |
 | `STARS_MASS` | 1.4 | The combined mass of a galaxy's stars, as a multiple of its arrival mass. |
+| `STAR_CAP` | 3 | A star gives at most what it would in a place expecting `STAR_CAP` × the eater's mass (`starWorth()`). |
 
 These constants keep progression balanced across tiers:
 
 - At arrival mass, **your reach is `SHADOW_SIZE · REACH / 4` of a galaxy's radius**, which is 10%. `arrivalMass()` uses `(G / 4)³` because galaxy radii start at 4. If you change `SHADOW_SIZE` or `REACH`, you change how big you are relative to each galaxy.
 - **How many stars you must eat before you can take the core:** `(CORE_MASS − 1) / STARS_MASS` ≈ 29%.
 - **What one full galaxy is worth:** `1 + STARS_MASS + CORE_MASS` ≈ 3.8× arrival. That should be close to **`TIER_GROWTH³`** ≈ 4.1×, the next tier's arrival mass. If you change `TIER_GROWTH`, rebalance `STARS_MASS` and `CORE_MASS` so the two stay close. Otherwise you'll arrive at the next galaxy too small (a grind) or too big (it's trivial).
+- **`STAR_CAP` is how far ahead it pays to skip.** Per area, a galaxy's stars are worth about `STARS_MASS · arrival / G²`, which grows with its radius *G*, so without a cap the biggest galaxy within reach always fed you best. With it, the best is one expecting `STAR_CAP` × your mass (3×, about 0.8 of a tier ahead), and beyond that a star's worth falls in proportion. Every main-path galaxy feeds you in full from its arrival mass down to a third of it, so nothing changes for a player on the main path. Below 1 it would cut into the galaxy you're meant to be eating; much above 4 the shortcut opens again (at 39, Cartwheel's stars are worth their full 17× to a mass-1 player again). `test/worth.test.js` flies Cartwheel's rim from the start and checks it stays shut. `COMPASS.fit[1]` should stay close to it (below).
+- **Each field knows its `share`:** what one of its stars is worth as a share of the arrival mass of its place (`fields.js`): `STARS_MASS / count` for a galaxy or structure, the gas cloud's 0.3 / its particle count for a nebula (of the galaxy it leads to, in the opening), and `LOOSE_WORTH` (0.0008) for loose stars, which are each weighted by the galaxy they're nearest. A new kind of field needs its own.
 
 ## The endless universe
 
@@ -89,13 +92,13 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 
 | Constant | Default | Effect |
 |----------|--------:|--------|
-| `COMPASS` | left 0.25 · fit 0.2–6 · stick 1.5 · every 0.5 | The compass points to a galaxy or structure with at least `left` of its stars left, whose arrival mass is between `fit[0]` and `fit[1]` times yours. The one it already points to scores `stick` times higher. It's chosen again every `every` real seconds. |
+| `COMPASS` | left 0.25 · fit 0.2–4 · stick 1.5 · every 0.5 | The compass points to a galaxy or structure with at least `left` of its stars left, whose arrival mass is between `fit[0]` and `fit[1]` times yours. The one it already points to scores `stick` times higher. It's chosen again every `every` real seconds. |
 | `COMPASS` (showing it) | hungry 0.08 · fed 0.2 · starve 8 | It's chosen all the time, but only shown once your appetite (the feeding meter, 0–1) has stayed under `hungry` for `starve` seconds of game time. Back over `fed`, the count starts again and it fades out. |
 | `LABELS` | press 0.3 · flash 2 | The labels show while the look key is held: Tab, or a touch held on the mass readout for `press` seconds. Each also shows for `flash` real seconds on its own the first time something new comes up on it. |
 | `MAP` | hold 0.4 · tap 0.3 · elevation 1.3 · distance 90 · rate 4 · slow 0.1 · ease 0.4 · names 24 · least 6 | Held `hold` real seconds longer, the look key opens the map: the camera rises to `elevation` radians and pulls out to `distance` reach radii at `rate` per second, and game time slows to `slow` over `ease` seconds. Up to `names` places and rivals are named, if at least `least` pixels in radius on screen. Two taps of the look key, each and the gap between them under `tap` seconds, reset the camera. |
 | `KEYS.look` | Tab | The look key. |
 
-- **`fit` is in mass, so it spans tiers.** Each tier is `TIER_GROWTH³` ≈ 4.1× heavier, so 0.2–6 reaches about 1.1 tiers below you and 1.3 above. Past the opening that's the ring you're in and one either side: a ring further out (16×) would put you among cores and rivals far heavier than you. Lower `fit[0]` much and the compass sends you back to galaxies whose stars barely feed you.
+- **`fit` is in mass, so it spans tiers.** Each tier is `TIER_GROWTH³` ≈ 4.1× heavier, so 0.2–4 reaches about 1.1 tiers below you and one above. Past the opening that's the ring you're in and one either side: a ring further out (16×) would put you among cores and rivals far heavier than you. The top is set by `STAR_CAP`: at 4× your mass a galaxy's stars still give you ¾ of their worth, and `test/config.test.js` checks it stays there, while still reaching the next ring (4.1×) once you've nearly grown into it. Lower `fit[0]` much and the compass sends you back to galaxies whose stars barely feed you.
 - **`left` matches `pickGalaxy()`'s 25% (in `rivals.js`),** so the compass and the rivals agree on what's worth feeding on. Raise it and you're sent on sooner from a galaxy you've half eaten, since being inside one that no longer qualifies shows the compass again.
 - **`stick` is the hysteresis.** At 1 the arrow can swap between two similar targets as you move. Much higher and it keeps pointing to a far one after a better one has come into reach.
 - `every` only sets how quickly a new target is noticed; the marker itself moves every frame.

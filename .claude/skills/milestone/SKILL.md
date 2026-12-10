@@ -69,6 +69,8 @@ Fill in `.github/pull_request_template.md`:
 
 After `gh pr create`, call `mcp__ccd_pr__get_status` and bind the pull request with `mcp__ccd_pr__bind_pr` if it isn't bound.
 
+Then turn on Auto-fix for it: `mcp__ccd_pr__set_monitor` with `auto_fix: true`, `address_comments: true` and the pull request's `url`. The app then wakes the session on CI failures, merge conflicts and review comments while the user plays the preview. If the call is denied, don't work around it: tell the user to turn on the pull request's Auto-fix switch in the app, or to allow `mcp__ccd_pr__set_monitor` in their Claude Code settings so it works next time.
+
 ## 6. Stop
 
 Tell the user the milestone is ready to play, with the preview link and the checklist. Don't start the next milestone: the next `/milestone` picks up from their review.

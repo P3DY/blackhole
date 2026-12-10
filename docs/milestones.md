@@ -90,11 +90,12 @@ The violet blend between red and blue by mass ratio, and the log-scale progress 
 
 ### M9 · The shortcut
 
-Status: Todo
+Status: Done
 
-[Skipping ahead beats the main path](improvements.md#balance).
+Skipping ahead beat the main path (now [Stars are worth no more than ones your size](gameplay.md#galaxy-tiers-why-the-game-scales)).
 
 - **Your call:** which fix: cap what a star gives by the eater's mass, make stars far above you too heavy to pull loose, make skipping dangerous, or move Cartwheel away. Then narrow the compass (`COMPASS.fit`) to match.
+  Decided: cap what a star gives by the eater's mass.
 - **Done when:** a new player flying the rim of Cartwheel from the start no longer outgrows tier 1 without eating the home galaxy (or, for "dangerous", is likely to die trying); balance tests cover it.
 - **Play:** from a fresh start, fly straight to Cartwheel's rim and along it.
 
