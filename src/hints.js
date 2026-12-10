@@ -8,6 +8,9 @@ const { clamp, smoothstep } = THREE.MathUtils;
 
 // The control lessons, in the order they're taught.
 const ORDER = ['drift', 'boost', 'look'];
+// Where in its loop a control lesson has faded out (hints.css's bh-pulse is at 0 from 80%), so one that gives up
+// can stop there without a jump.
+const FADED = 0.82;
 // The look key's lessons, which don't follow them: each waits for the moment it helps (see LESSONS in config.js).
 // Holding the key opens the map, and tapping it twice resets the camera.
 const LOOK_ORDER = ['map', 'reset'];
@@ -88,7 +91,7 @@ const LESSON_HTML = {
 };
 
 // Teaches the game as you play, with no intro. Each control is a looping gesture that fades in and out until
-// you've used it (the look key's when it first helps: see LOOK_ORDER), and the first time you near a heavier or a lighter black hole, time all but stops while a
+// you've used it, or for a few loops if you don't (the look key's when it first helps: see LOOK_ORDER), and the first time you near a heavier or a lighter black hole, time all but stops while a
 // label explains it. It keeps its own DOM and progress, which survives a restart and a reload (in localStorage).
 //
 // update() returns the time scale for the next frame, and `focus` names the black hole being explained, so
@@ -98,6 +101,7 @@ const LESSON_HTML = {
 export function createHints({ controls, lookElement }) {
   const root = document.createElement('div');
   root.className = 'bh-hints';
+  root.style.setProperty('--period', `${LESSONS.period}s`);
   root.innerHTML = `
     ${ORDER.map((key) => `<div class="bh-lesson" data-lesson="${key}">${LESSON_HTML[key]}</div>`).join('')}
     ${LOOK_ORDER.map((key) => `<div class="bh-lesson${key === 'reset' ? ' quiet' : ''}" data-lesson="${key}">${LESSON_HTML[key]}</div>`).join('')}
@@ -122,6 +126,8 @@ export function createHints({ controls, lookElement }) {
   // The lesson being taught: the ones before it are done.
   let current = Number(readChoice(LESSON_STORAGE, ORDER.map((_, i) => String(i)).concat(String(ORDER.length)), '0'));
   let waited = 0; // seconds since the one before it was done
+  let shown = 0; // seconds of play it has been showing for, to give up after LESSONS.loops of them
+  let pulsedAt = 0; // when it last started pulsing (performance.now()), to find where it is in its loop
   // The look key's lessons: whether each is learned, and for how many seconds its moment has lasted.
   const looks = LOOK_ORDER.map((key) => ({
     key,
@@ -166,7 +172,16 @@ export function createHints({ controls, lookElement }) {
     element.classList.replace('active', 'done');
   }
 
-  // Shows the current lesson while `free`, and moves on once you've done enough of it.
+  function next() {
+    current++;
+    writeChoice(LESSON_STORAGE, String(current));
+    waited = 0;
+    shown = 0;
+  }
+
+  // Shows the current lesson while `free`, and moves on once you've done enough of it, or once it has looped
+  // LESSONS.loops times without you doing it: it stops as a loop fades out, with no flare, since you didn't do it.
+  // The pulse runs on in CSS while the game is paused, so where it is comes from the clock, not from `delta`.
   function teach(delta, free) {
     const lesson = lessons[current];
     if (!lesson) return;
@@ -174,13 +189,20 @@ export function createHints({ controls, lookElement }) {
 
     if (used[lesson.key] >= LESSONS[lesson.key]) {
       retire(element);
-      current++;
-      writeChoice(LESSON_STORAGE, String(current));
-      waited = 0;
+      next();
       return;
     }
     waited += delta;
-    element.classList.toggle('active', free && waited >= LESSONS.wait);
+    const show = free && waited >= LESSONS.wait;
+    if (show && !element.classList.contains('active')) pulsedAt = performance.now();
+    element.classList.toggle('active', show);
+    if (!show) return;
+    shown += delta;
+    const loop = ((performance.now() - pulsedAt) / 1000 / LESSONS.period) % 1;
+    if (shown >= LESSONS.loops * LESSONS.period && loop >= FADED) {
+      element.classList.remove('active');
+      next();
+    }
   }
 
   // Where the touch versions of the look key's lessons are drawn: a fingertip on the mass, right of the middle of

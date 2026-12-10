@@ -99,14 +99,23 @@ Skipping ahead beat the main path (now [Stars are worth no more than ones your s
 - **Done when:** a new player flying the rim of Cartwheel from the start no longer outgrows tier 1 without eating the home galaxy (or, for "dangerous", is likely to die trying); balance tests cover it.
 - **Play:** from a fresh start, fly straight to Cartwheel's rim and along it.
 
-### M10 · Controls and sound settings
+### M10 · Volume and the boost lesson
+
+Status: Done
+
+Volume sliders for music, ambience and effects, and retiring the boost lesson after a few loops unseen. Split from the old "Controls and sound settings", with gamepads moved to M10b.
+
+- **Done when:** the three sliders work and are remembered; the boost lesson stops on its own.
+- **Play:** turn the music down without muting it; play a few minutes without boosting.
+
+### M10b · Gamepads
 
 Status: Todo
 
-Gamepads, volume sliders for music, ambience and effects, and retiring the boost lesson after a few loops unseen ([Gameplay and UX](improvements.md#gameplay-and-ux)).
+Gamepad support ([Gameplay and UX](improvements.md#gameplay-and-ux)). Split from M10 and left for later.
 
-- **Done when:** a standard gamepad steers, boosts, turns the camera, pauses and holds the look key; the three sliders work and are remembered; the boost lesson stops on its own.
-- **Play:** a run with a controller; turn the music down without muting it; play a few minutes without boosting.
+- **Done when:** a standard gamepad steers, boosts, turns the camera, pauses and holds the look key.
+- **Play:** a run with a controller.
 
 ## Phase 1: a deeper loop
 

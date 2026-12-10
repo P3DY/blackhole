@@ -34,7 +34,7 @@ Then open the URL Vite prints (http://localhost:5173 by default).
 | **R** | Retry from your last checkpoint (or from the start, if you haven't reached one). While you're alive, hold it for a moment, so a stray press can't throw the run away |
 | **P** / **Esc** | Pause, or carry on. The game also pauses while the settings menu is open, when you switch to another tab or app, and (with a keyboard) when you switch to another window |
 | Gear menu (top left), Game tab | **Retry**, or **Start over** from the beginning (press it twice, since it throws your checkpoint away). **Install** puts the game on your home screen or desktop, where the browser allows it |
-| **M** / gear menu, Sound tab | Mute or unmute. The Sound tab also mutes music or effects on their own. Settings are remembered |
+| **M** / gear menu, Sound tab | Mute or unmute. The Sound tab also has volume sliders for music, ambience and effects. Settings are remembered |
 | Feeding, in the Sound tab | Pick the sound you hear while you feed: Crackle, Tuned (default), Drone, Rain, Whoosh or Gulps. Picking one plays it for a moment. Your choice is remembered |
 | Gear menu, Video tab | A quality preset (High, Medium or Low: fewer stars, a lighter bloom and fewer lenses on the lighter ones, picked for you on the first launch from how fast it runs), a 30 fps cap, the resolution (Sharp, Balanced or Fast), whether it drops while the frame rate does (**Adapt to frame rate**, on by default), bloom, and full screen where the browser allows it. Remembered |
 

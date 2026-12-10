@@ -275,7 +275,11 @@ export const AUDIO = { master: 0.8, music: 0.5, ambience: 0.6, effects: 0.8, fee
 // is up because you're starving, and is done once you've opened the map. Tapping it twice to reset the camera is a
 // quieter cue, shown after that while you've zoomed out past `zoom` times CAMERA_DISTANCE, and done once you've used
 // it. Each shows once its moment has lasted `wait` seconds, and only while no control lesson is showing.
-export const LESSONS = { wait: 1.5, drift: 1.2, boost: 0.8, look: 0.8, zoom: 2.5 };
+//
+// A control lesson loops on a `period` of seconds (hints.css's --period, set from here). One that has looped `loops`
+// times without you doing it gives up, fading out at the end of a loop, and the next comes on: not everyone wants
+// to burn mass on a boost.
+export const LESSONS = { wait: 1.5, drift: 1.2, boost: 0.8, look: 0.8, zoom: 2.5, period: 4.4, loops: 4 };
 // The first time you near a black hole heavier than you (within `heavier` of its danger radii while closing
 // in, or half that regardless) and the first time you near a lighter one (within `lighter` of your reach
 // radii, on screen), time slows to `scale` while a label explains it. In real seconds: `ease` to slow down,
