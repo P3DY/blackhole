@@ -81,7 +81,7 @@ Nothing teaches the look key, so the labels, the map and the camera reset are on
 
 ### M8 · Reading the balance
 
-Status: Todo
+Status: Done
 
 The violet blend between red and blue by mass ratio, and the log-scale progress bar on the pause screen and end card ([Gameplay and UX](improvements.md#gameplay-and-ux)).
 

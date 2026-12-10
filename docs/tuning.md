@@ -15,7 +15,7 @@ S stands for a black hole's shadow radius throughout.
 | `BOOST_COST` | 0.015 | Extra mass lost per second while boosting and pushing, as a share of your mass (1.8%/s in total). |
 | `PULL` | 187 | Gravity strength, applied as `PULL · S³ / d²`. |
 
-The **point of no return** against a black hole your own size is `√(PULL / THRUST)` ≈ 2.5 S. Red rings use the general form, `√(PULL · S_hole³ / (THRUST · S_you))`.
+The **point of no return** against a black hole your own size is `√(PULL / THRUST)` ≈ 2.5 S. Danger rings use the general form, `√(PULL · S_hole³ / (THRUST · S_you))`.
 
 - Scale `PULL` and `THRUST` together to change how fast things feel while keeping the same escape distances.
 - Raise `PULL` alone and the rings get bigger, so getting close to heavier holes becomes riskier.
@@ -154,11 +154,12 @@ Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, rad
 
 | Constant | Default | Effect |
 |----------|--------:|--------|
-| `TINTS` | you `#ffddad` · heavier `#ff6a50` · lighter `#9ad8ff` | Photon ring colors: yours, and those of black holes heavier or lighter than you. |
-| `RINGS` | heavier `#ff4040` · lighter `#5ee7ff` · prey 2.5 · dashes 24 · floor 0.3 · range 16–32 · minPixels 12 · width 1.5 | Ring colors. `prey` is the dashed ring's radius around a lighter hole, in its shadow radii, and `dashes` how many dashes it has. `floor` is a prey ring's opacity and the least a danger ring fades to. `range` is where rings fade out, in your reach radii from you. `minPixels` and `width` are the smallest radius and stroke a ring is drawn with, in CSS pixels. |
+| `TINTS` | you `#ffddad` · heavier `#ff6a50` · tie `#c49cff` · lighter `#9ad8ff` | Photon ring colors: yours, and the three others' are blended between by mass. |
+| `RINGS` | heavier `#ff4040` · tie `#b060ff` · lighter `#5ee7ff` · blend 0.5–2 · prey 2.5 · dashes 24 · floor 0.3 · range 16–32 · minPixels 12 · width 1.5 | Ring colors. `blend` is the mass ratio (theirs over yours) at which both a ring and a photon ring are fully `lighter` and fully `heavier`; between them the color runs through `tie` at 1, in even steps of log mass on each side. `prey` is the dashed ring's radius around a lighter hole, in its shadow radii, and `dashes` how many dashes it has. `floor` is a prey ring's opacity and the least a danger ring fades to. `range` is where rings fade out, in your reach radii from you. `minPixels` and `width` are the smallest radius and stroke a ring is drawn with, in CSS pixels. |
 | `SIDE_CHANGE` | flash 1.2 · cooldown 4 | When a black hole within ring range changes sides, its ring flares for `flash` real seconds. After that it can't flare or chime again for `cooldown` seconds of game time. |
 
 - **Tints compete with bloom.** These are sRGB colors, and the lens pass works in linear light, where `#ff6a50` is much darker than the warm `#ffddad`. Threats' photon rings therefore bloom less than yours. Pick a brighter red and it drifts toward orange, which is harder to tell from your own ring.
+- **Narrowing `blend` makes the violet harder to catch.** At 0.5–2 a heavier core is still red when you arrive (most expect two or three times your mass) and passes violet as you feed beside it. Narrow it to 0.8–1.25 and it stays red until you're nearly there. The ring and photon ring colors are blended in linear light, so the midpoints lean bright; the `tie` colors are picked to read as violet beside both ends.
 - **Keep `range` past what the default view shows.** By default the camera sits `CAMERA_DISTANCE` (8) reach radii from you, and the tilted view reaches further than that toward the horizon. Fade rings out much closer and black holes on screen lose them again. Fade them out much further and a zoomed-out view (up to `CAMERA_FARTHEST`, 40 reach radii) fills with rings around distant cores.
 - Lower `SIDE_CHANGE.cooldown` and a hole that hovers right at your mass (you shrink between meals, it grows as it feeds) chimes more often.
 
