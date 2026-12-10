@@ -1,4 +1,4 @@
-import { EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_WARPS, WARP } from './config.js';
+import { BEAMING, EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MAX_WARPS, MERGER, WARP } from './config.js';
 
 const glsl = (value) => value.toFixed(4);
 
@@ -107,9 +107,14 @@ export const diskVertexShader = /* glsl */ `
     vec3 hot = mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.82, 0.55), smoothstep(0.2, 0.7, heat));
     hot = mix(hot, vec3(0.7, 0.82, 1.0), smoothstep(0.8, 1.0, heat));
 
-    // Relativistic beaming: the side of the disk orbiting toward the camera is brighter.
-    vec3 orbit = normalize(vec3(rel.z, 0.0, -rel.x) + 1e-6);
-    float beaming = 1.0 + 0.6 * dot(orbit, normalize(cameraPosition - position));
+    // Doppler beaming. Matter orbits faster further in, at BEAMING.speed of light at the shadow's edge. Moving
+    // toward the camera it's brighter by the Doppler factor cubed, and bluer; moving away, dimmer and redder.
+    vec3 orbit = normalize(vec3(rel.z, 0.0, -rel.x) + 1e-6); // the way disk.js turns it
+    float beta = ${glsl(BEAMING.speed)} * sqrt(aHole.w / max(r, aHole.w));
+    float toward = dot(orbit, normalize(cameraPosition - position));
+    float doppler = sqrt(1.0 - beta * beta) / (1.0 - beta * toward);
+    float shift = ${glsl(BEAMING.shift)} * clamp(log2(doppler), -1.0, 1.0);
+    vec3 beaming = vec3(1.0 - shift, 1.0, 1.0 + shift) * min(doppler * doppler * doppler, ${glsl(BEAMING.most)});
 
     vec4 view = viewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * view;
@@ -139,7 +144,7 @@ export const jetVertexShader = /* glsl */ `
 `;
 
 // Screen-space gravitational lensing for every black hole on screen: bends the rendered image
-// around each one, blacks out its shadow and adds a photon ring.
+// around each one, blacks out its shadow and adds a photon ring. Mergers' ripples bend it too.
 export const lensFragmentShader = /* glsl */ `
   #define MAX_LENSES ${MAX_LENSES}
 
@@ -149,6 +154,9 @@ export const lensFragmentShader = /* glsl */ `
   uniform int uLensCount;
   uniform float uAspect;
   uniform float uPixel; // one pixel, as a fraction of screen height
+  uniform vec4 uRipples[${MAX_RIPPLES}]; // a merger's ripple · xy: center (uv) · z: its front's radius · w: its width (both fractions of screen height)
+  uniform float uBends[${MAX_RIPPLES}]; // how far each ripple bends the image at most (fraction of screen height)
+  uniform int uRippleCount;
 
   varying vec2 vUv;
 
@@ -180,10 +188,24 @@ export const lensFragmentShader = /* glsl */ `
       glow += uTints[i] * lens.w * outside * (exp(-ring * ring) + 0.25 * exp(-(d - radius) / (radius * 0.6)));
     }
 
+    // Mergers' gravitational waves: a ring running outward from each, pushing the image out and pulling it in,
+    // with a faint sheen on its crests so it reads against empty space too.
+    float sheen = 0.0;
+    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+      if (i >= uRippleCount) break;
+      vec4 ripple = uRipples[i];
+      vec2 delta = (vUv - ripple.xy) * toScreen;
+      float d = length(delta);
+      float x = (d - ripple.z) / ripple.w;
+      float wave = sin(x * 4.0) * exp(-x * x);
+      deflection += delta / max(d, 1e-6) * uBends[i] * wave;
+      sheen += max(wave, 0.0) * uBends[i] / ripple.w;
+    }
+
     vec2 uv = vUv + deflection / toScreen;
     uv = 1.0 - abs(1.0 - abs(uv)); // mirror at the screen edges instead of smearing
 
-    vec3 color = texture2D(tDiffuse, uv).rgb * shadow + glow;
+    vec3 color = texture2D(tDiffuse, uv).rgb * shadow + glow + vec3(0.35, 0.45, 0.7) * ${glsl(MERGER.sheen)} * sheen;
     gl_FragColor = vec4(color, 1.0);
   }
 `;

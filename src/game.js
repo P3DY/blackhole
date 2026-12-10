@@ -15,6 +15,7 @@ import {
   KEYS,
   MAX_HOLES,
   MAX_WARPS,
+  MERGER,
   PLAYTEST,
   PULL,
   REACH,
@@ -32,7 +33,9 @@ import {
   UNIVERSE_MASS,
   UNIVERSE_SEED,
   arrivalMass,
+  heardFrom,
   massTier,
+  mergerStrength,
   radiusOf,
   shadowOf,
 } from './config.js';
@@ -665,6 +668,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     cameraScale = scale;
 
     jets.clear();
+    post.clearRipples();
     hud.hideOverlay();
     hints.reset();
     pointer.recentre();
@@ -685,6 +689,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   }
 
   function swallow(victim, eater) {
+    merge(victim, eater);
     victim.state = 'gone';
     victim.size = 0;
     eater.mass += victim.mass;
@@ -706,6 +711,17 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     } else {
       audio.distant(eater.position, player);
     }
+  }
+
+  // Two black holes become one: a chirp and a ripple from where they met, the stronger the closer their masses
+  // are, and fainter the further from you (or whatever swallowed you) it happens.
+  function merge(victim, eater) {
+    const listener = survivorOf(player);
+    const near = listener === eater || listener === victim ? 1 : heardFrom(planarDistance(eater.position, listener.position), listener.shadow);
+    const strength = mergerStrength(victim.mass, eater.mass) * near;
+    if (strength < MERGER.quiet) return;
+    audio.chirp(eater.position, listener, strength);
+    if (!reducedMotion()) post.ripple(eater.position, shadowOf(eater.mass + victim.mass), strength);
   }
 
   // Lets go of rivals you've long outgrown, once they're out of the way, and rivals left far behind, which makes
@@ -902,6 +918,12 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     },
     // Which of the look key's lessons are learned (hints.js).
     lessons: () => hints.learned,
+    // A merger's chirp and ripple, as if a black hole `share` of your mass had just merged with you, `ahead` of your
+    // reach radii in front of the camera.
+    merge: (share = 1, ahead = 0) => {
+      const position = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).setLength(ahead * REACH * player.size);
+      merge({ mass: share * player.mass, position }, { mass: player.mass, position: position.add(player.position) });
+    },
   };
   // Every shader is compiled now, while the game loads. Otherwise the rings' would wait until the first one shows,
   // and on a phone compiling it stalls that frame, just as a black hole comes near. compile() includes hidden
@@ -1109,7 +1131,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       fieldUniforms.uWarpCount.value = warpers.length;
       warpers.forEach((hole, i) => fieldUniforms.uWarps.value[i].set(hole.position.x, hole.position.y, hole.position.z, REACH * hole.size));
 
-      post.drawLenses(holes, player);
+      post.drawLenses(holes, player, delta);
       profiler?.mark('camera');
 
       if (player.state !== 'alive') danger = 0;

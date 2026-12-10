@@ -96,8 +96,10 @@ try {
       if (!(glow > MIN_GLOW)) errors.push(`on ${each}, the star fields give ${glow.toFixed(2)} of High's light, expected over ${MIN_GLOW}`);
     }
 
-    // Drift around, boosting now and then, turning as we go, timing each frame from here on.
+    // Drift around, boosting now and then, turning as we go, timing each frame from here on. Two mergers on the way,
+    // one beside you and one further off, so their ripples run through the lens pass while it's timed.
     await page.evaluate(() => window.blackHole.debug.profiler.reset());
+    await page.evaluate(() => (window.blackHole.debug.merge(1), window.blackHole.debug.merge(0.2, 6)));
     const keys = ['KeyW', 'KeyA', 'KeyD', 'KeyS'];
     const end = Date.now() + SECONDS * 1000;
     for (let i = 0; Date.now() < end; i++) {

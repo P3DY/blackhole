@@ -121,7 +121,7 @@ Gamepad support ([Gameplay and UX](improvements.md#gameplay-and-ux)). Split from
 
 ### M11 · Doppler beaming and merger chirps
 
-Status: Todo
+Status: Done
 
 The cheap, purely sensory part of [Physics that plays](roadmap.md#physics-that-plays): the side of every disk turning toward the camera brighter, and every merger playing a chirp and sending a ripple through the lens pass.
 

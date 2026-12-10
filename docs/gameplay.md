@@ -39,9 +39,13 @@ You, the rivals and the cores all follow the same rules every frame:
 
 A captured black hole spirals into its eater and shrinks as it goes. At 0.6 of the eater's shadow radius it's gone and its whole mass goes to the eater. Anything still falling into it, plus its accretion disk, passes to the eater as well.
 
+**Every merger rings out.** As the two become one, their gravitational waves play as a chirp (a sweep rising ever faster, then a short ringdown) and run out across the screen as a ripple that bends the stars behind it, with a faint sheen on its crests. Both are strongest for equal masses and weaker for a small meal, and quieter and smaller the further from you the merger is, down to nothing well out of sight (`MERGER`). Under reduced motion the ripple isn't drawn; the chirp still plays.
+
 ## Feeding
 
-Stars within reach are pulled out of their galaxy into your **accretion disk**. Each one keeps the color and position it was drawn with, then settles into a Kepler-like orbit and spirals inward. Mass is added only when a particle crosses your shadow, so growth lags a little behind capture.
+Stars within reach are pulled out of their galaxy into your **accretion disk**. Each one keeps the color and position it was drawn with, then settles into a Kepler-like orbit and spirals inward, heating to white and blue-white near the shadow. Mass is added only when a particle crosses your shadow, so growth lags a little behind capture.
+
+Every disk is brighter and bluer on the side turning toward the camera, and dimmer and redder on the side turning away: **Doppler beaming**, as in the Event Horizon Telescope's image of M87\*. The inner disk moves fastest, so it shows most there, and most of all seen edge-on; from straight above there's none (`BEAMING`).
 
 - **You keep 100%** of what you absorb. **Rivals keep 30%** (`RIVAL_APPETITE`), which is why you can outgrow them.
 - The **feeding meter** under your mass shows your current growth rate. Full means growing 4% per second (`FULL_FEED`). The rate also drives how bright your photon ring is and how strongly you fire **relativistic jets** from both poles.
@@ -243,6 +247,6 @@ Sound also carries information, so the screen can stay quiet:
 - **Feeding** sounds like a swirl over a sound you pick in the settings: tuned breath (the default), a drone, rain, a circling whoosh, gulps, or the original crackle. Each star crossing your shadow also plays a soft low hum.
 - **Danger:** as you near something heavier, a low growl rises and throbs faster, and the music backs off. It tracks the same `danger` value as the red vignette.
 - **Changing sides:** when a black hole near you becomes prey, two hummed notes rise a fourth. When it comes to outweigh you, they fall a tritone.
-- **Swallowing** a core or rival: a rush as it starts to fall in, then a deep thud and a rising chord.
-- **Being swallowed:** a falling, wavering tone. Then the world goes muffled and the music slows to a crawl until you retry or start over.
-- **Somewhere else,** when two other black holes merge, you hear a muffled thud, panned toward it and quieter the further away it is.
+- **Swallowing** a core or rival: a rush as it starts to fall in, then a deep thud, the merger's chirp and a rising chord.
+- **Being swallowed:** a falling, wavering tone. Then the chirp, the world goes muffled and the music slows to a crawl until you retry or start over.
+- **Somewhere else,** when two other black holes merge, you hear a muffled thud and their chirp, panned toward it and quieter the further away it is.
