@@ -10,9 +10,9 @@ import {
   CORE_NAMES,
   COSMOS,
   DRAG,
+  DRAIN,
   EDDINGTON,
   FULL_FEED,
-  HAWKING,
   KEYS,
   MAX_HOLES,
   MAX_WARPS,
@@ -25,6 +25,7 @@ import {
   RETRY_HOLD,
   SHADOW_SIZE,
   SIDE_CHANGE,
+  SPIN,
   STAR_SIZE,
   START_MASS,
   STREAM,
@@ -41,13 +42,14 @@ import {
   mergerStrength,
   radiusOf,
   shadowOf,
+  spinWorth,
   tidalRadius,
 } from './config.js';
 import { diskFragmentShader, diskVertexShader, fieldVertexShader, jetVertexShader, ringFragmentShader, ringVertexShader, starFragmentShader } from './shaders.js';
 import { buildOpening, fieldsOf } from './fields.js';
 import { bandOf, cellAt } from './cosmos.js';
 import { createStreamer, pack, unpack } from './stream.js';
-import { coastingDistance, createHole, dangerRadius, planarDistance, sideOf, spiralIn } from './holes.js';
+import { coastingDistance, createHole, dangerRadius, mergedSpin, planarDistance, sideOf, spendSpin, spinUp, spiralIn } from './holes.js';
 import { createDisk } from './disk.js';
 import { createJets } from './jets.js';
 import { createCapture } from './capture.js';
@@ -261,8 +263,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       if (!delta.core?.gone) {
         const core = createHole('core', cell.coreName, cell.coreMass, { key: `core:${cell.key}`, article: cell.article });
         if (delta.core) {
-          const { mass } = delta.core;
-          Object.assign(core, { mass, shadow: shadowOf(mass), size: shadowOf(mass) });
+          const { mass, spin = core.spin } = delta.core;
+          Object.assign(core, { mass, spin, shadow: shadowOf(mass), size: shadowOf(mass) });
         }
         if (addHole(core)) {
           core.position.set(cell.x, 0, cell.z);
@@ -280,7 +282,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       }
     },
     onFold(record, delta) {
-      if (record.core) delta.core = { gone: record.core.state === 'gone', mass: record.core.mass };
+      if (record.core) delta.core = { gone: record.core.state === 'gone', mass: record.core.mass, spin: record.core.spin };
     },
     onDrop(record) {
       if (record.core && slots[record.core.index] === record.core) removeHole(record.core);
@@ -485,6 +487,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     for (const hole of holes) {
       Object.assign(hole, {
         mass: hole.startMass,
+        spin: hole.startSpin,
         shadow: shadowOf(hole.startMass),
         size: shadowOf(hole.startMass),
         state: 'alive',
@@ -547,7 +550,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   }
 
   // What a hole's checkpoint keeps besides where it is and where it's heading. Its eater is kept by key.
-  const SAVED = ['mass', 'shadow', 'size', 'state', 'fallFrom', 'feedRate', 'appetite', 'allowance', 'outflow', 'edible', 'cuedAt'];
+  const SAVED = ['mass', 'spin', 'shadow', 'size', 'state', 'fallFrom', 'feedRate', 'appetite', 'allowance', 'outflow', 'edible', 'cuedAt'];
 
   // Everything that changes as you play: which stars are left (the opening's flag by flag, the cells' as the
   // streamer's deltas, both one bit a star), every black hole, the disks and the stats, and the camera's angle and
@@ -702,6 +705,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     victim.state = 'gone';
     victim.size = 0;
     kick(eater, victim.mass);
+    eater.spin = mergedSpin(eater.spin, eater.mass, victim.spin, victim.mass, Math.random());
     eater.mass += victim.mass;
 
     // Anything still falling into the victim, and its accretion disk, now belongs to the eater.
@@ -975,10 +979,15 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       aimKick = core;
       return core.name;
     },
+    // Your spin, after setting it to `value` (0 to SPIN.most) if one is given, to see what it changes.
+    spin: (value) => {
+      if (value !== undefined) player.spin = clamp(value, 0, SPIN.most);
+      return player.spin;
+    },
     // Your speed, in your shadow radii per second, to see a kick by.
     speed: () => Math.hypot(player.velocity.x, player.velocity.z) / player.shadow,
     // How you're feeding against the Eddington limit: the feeding meter (appetite), how hard you're blowing matter out
-    // (outflow, both 0–1), your mass, how many particles of yours are in the disk and in the wind, how many of them
+    // (outflow, both 0–1), your mass and spin, how many particles of yours are in the disk and in the wind, how many of them
     // have been torn apart by your tide, and how far out it tears stars, in your shadow radii.
     feeding: () => {
       const { owners, winds, tides, count } = disk.save();
@@ -991,8 +1000,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         else disked++;
         if (tides[i] >= 0) torn++;
       }
-      const tide = tidalRadius(player.mass);
-      return { appetite: player.appetite, outflow: player.outflow, mass: player.mass, disk: disked, wind: blown, torn, tide };
+      const tide = tidalRadius(player.mass, player.spin);
+      return { appetite: player.appetite, outflow: player.outflow, mass: player.mass, spin: player.spin, disk: disked, wind: blown, torn, tide };
     },
     // Puts you, standing still, `share` of the way out from the middle of the star field with the most stars left of
     // those that suit your mass (from your tier to half a tier above it), on the side you're on. Which field, or null
@@ -1091,15 +1100,17 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
       // Feeding, up to the Eddington limit: each black hole can take in FULL_FEED of its mass a second, saving up
       // EDDINGTON.store seconds of it, and blows out what reaches its shadow past that. Rivals keep only part of
-      // what they swallow.
+      // what they swallow. Spin makes it worth more, and grows with it.
       for (const hole of holes) {
         const limit = FULL_FEED * hole.mass;
         hole.allowance = Math.min(hole.allowance + limit * delta, limit * EDDINGTON.store);
       }
       const absorbed = disk.update(delta, slots, capture.warpers);
       for (const hole of holes) {
-        const mass = absorbed.mass[hole.index];
-        hole.mass += mass * (hole.kind === 'rival' ? RIVAL_APPETITE : 1);
+        const matter = absorbed.mass[hole.index];
+        const mass = matter * (hole.kind === 'rival' ? RIVAL_APPETITE : 1) * spinWorth(hole.spin);
+        if (matter > 0) hole.spin = spinUp(hole.spin, matter / hole.mass);
+        hole.mass += mass;
         hole.feedRate = damp(hole.feedRate, mass / Math.max(delta, 1e-4), 3, delta);
         const roaming = hole.state === 'alive' && hole.kind !== 'core';
         hole.appetite = roaming ? clamp(hole.feedRate / hole.mass / FULL_FEED, 0, 1) : 0;
@@ -1108,8 +1119,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       }
       compass.digest(delta);
       if (player.state === 'alive') {
-        // Hawking radiation, plus the cost of boosting.
-        player.mass *= Math.exp(-(HAWKING + (player.boosting ? BOOST_COST : 0)) * delta);
+        // The drain, plus the cost of boosting, which burns your spin before your mass.
+        let boost = 0;
+        if (player.boosting && delta > 0) ({ spin: player.spin, cost: boost } = spendSpin(player.spin, BOOST_COST * delta));
+        player.mass *= Math.exp(-DRAIN * delta - boost);
         stats.stars += absorbed.count[player.index];
         stats.peakMass = Math.max(stats.peakMass, player.mass);
       }

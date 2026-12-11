@@ -11,8 +11,8 @@ S stands for a black hole's shadow radius throughout.
 | `THRUST` | 30 | Acceleration in S/s². |
 | `DRAG` | 2 | Linear drag in 1/s. **Top speed = `THRUST / DRAG`** = 15 S/s. |
 | `BOOST` | 1.8 | Thrust multiplier while boosting (Shift, the right mouse button, or dragging past the joystick ring), for a boosted top speed of 27 S/s. |
-| `HAWKING` | 0.003 | Hawking radiation: the share of your mass you lose every second, boosting or not (0.3%/s, so idling halves you in about 4 minutes). |
-| `BOOST_COST` | 0.015 | Extra mass lost per second while boosting and pushing, as a share of your mass (1.8%/s in total). |
+| `DRAIN` | 0.003 | The drain: the share of your mass you lose every second, boosting or not (0.3%/s, so idling halves you in about 4 minutes). A game rule, not Hawking radiation (see [Spin](gameplay.md#spin)). |
+| `BOOST_COST` | 0.015 | What boosting and pushing costs per second, as a share of your mass: out of your spin's energy first (`spendSpin()`), then your mass (1.8%/s in total with the drain). |
 | `PULL` | 187 | Gravity strength, applied as `PULL · S³ / d²`. |
 | `KICK` | 60 | A merger's kick to the merged hole, in its S/s, for equal masses. `kickSpeed()` scales it by (4m₁m₂/(m₁ + m₂)²)²: 0.79 of it at 1:2, 0.41 at 1:4, 0.11 at 1:10. Cores aren't kicked. |
 
@@ -21,7 +21,7 @@ The **point of no return** against a black hole your own size is `√(PULL / THR
 - Scale `PULL` and `THRUST` together to change how fast things feel while keeping the same escape distances.
 - Raise `PULL` alone and the rings get bigger, so getting close to heavier holes becomes riskier.
 - Change `DRAG` to make movement floatier (lower) or snappier (higher) without changing gravity.
-- **A kick coasts `kickSpeed() / DRAG` S** on drag alone: 30 S for equal masses, six reach radii, about 18 S if you thrust against it. `test/merger.test.js` keeps the hardest past three reach radii, so it's felt, and within the radius of a galaxy you've just arrived at (50 S), and a 1:10 meal within your reach. Lower `DRAG` and kicks carry further. The square makes small meals barely matter; the real kick for holes that don't spin goes more like η²√(1 − 4η), which is zero at equal masses, but with spins the largest kicks come near equal masses (see [Spin](roadmap.md#physics-that-plays)).
+- **A kick coasts `kickSpeed() / DRAG` S** on drag alone: 30 S for equal masses, six reach radii, about 18 S if you thrust against it. `test/merger.test.js` keeps the hardest past three reach radii, so it's felt, and within the radius of a galaxy you've just arrived at (50 S), and a 1:10 meal within your reach. Lower `DRAG` and kicks carry further. The square makes small meals barely matter; the real kick for holes that don't spin goes more like η²√(1 − 4η), which is zero at equal masses, but with spins the largest kicks come near equal masses (see [Kicks that follow spin](roadmap.md#physics-that-plays)).
 
 ## Size and scale
 
@@ -81,14 +81,14 @@ These depend on each other:
 ∛(1 / HUNT_PREY) · RIVAL_PACE.hunt < BOOST        defaults: 1.59 · 1 < 1.8 ✓
 ```
 
-Boosting costs mass, and a smaller you is slower, so the margin shrinks the longer you boost. Over a whole hunt (`HUNT_TIME`) of boosting you keep `e^−(HAWKING + BOOST_COST) · HUNT_TIME` of your mass, and the stricter form is:
+Boosting costs mass once your spin has run out, and a smaller you is slower, so the margin shrinks the longer you boost. The worst case is a hole with no spin, where all of it comes out of your mass: over a whole hunt (`HUNT_TIME`) of boosting you keep `e^−(DRAIN + BOOST_COST) · HUNT_TIME` of your mass, and the stricter form is:
 
 ```
-∛(1 / HUNT_PREY) · e^((HAWKING + BOOST_COST) · HUNT_TIME / 3) · RIVAL_PACE.hunt < BOOST
+∛(1 / HUNT_PREY) · e^((DRAIN + BOOST_COST) · HUNT_TIME / 3) · RIVAL_PACE.hunt < BOOST
                                                   defaults: 1.59 · 1.075 · 1 = 1.71 < 1.8 ✓
 ```
 
-If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower `HUNT_PREY`, check this inequality or some hunts become unwinnable.
+Any spin pays for the boost first, so you end a hunt at least that heavy; `test/config.test.js` checks the inequality and boosts through a whole hunt from several spins to make sure. If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `DRAIN` or `BOOST_COST`, or lower `HUNT_PREY`, check this inequality or some hunts become unwinnable. Rivals don't boost, so their spin doesn't enter it.
 
 ## Navigation
 
@@ -134,7 +134,8 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 | `FULL_FEED` | 0.04 | The growth rate (mass per second, as a share of your mass) that counts as feeding flat out. It sets the meter, the photon ring glow and the jets, and it's the Eddington limit: no black hole takes in more than this. |
 | `EDDINGTON` | store 0.5 · speed 14 · spread 0.4 · lift 0.15 · drag 1.2 · life 2.5 · fall 0.15 · swirl 3 · settle 3 | The Eddington wind. `store`: seconds of feeding at the limit a hole saves up while it feeds slower. Then how matter past the limit is blown out, in shadow radii per second (`speed`, ± `spread` of it, `lift` of it up or down), slowed by `drag` (1/s) for `life` seconds (± `spread`). And how it comes back: falling in at `fall` of the disk's inflow and turning 1 + `swirl` times as fast as the disk there, easing into the disk's own flow over `settle` seconds. |
 | `TIDE` | hills 100 · spun 7 · flare 3 · fade 0.5 · arc 0.45 · grow 1.2 · most 48 · fadeOut 1.4 | Tidal disruption. A sun-like star is torn apart (hills / M)^⅔ shadow radii out (`tidalRadius()`), so `hills` is the mass where that reaches the shadow: the Hills mass, 10⁸ M☉. Spin multiplies it by up to `spun` (`hillsMass(spin)`). A torn star flares to 1 + `flare` times as bright and bluer, fading over `fade` s, and is drawn as a stream along its motion, up to `arc` radians of its orbit long (counting no further out than your reach), reaching 63% of that after `grow` s, and at most `most` CSS pixels. Streams shorten from the edge of reach to nothing at `fadeOut` times it, so the Eddington wind falling back from further out isn't drawn as long strokes that don't follow its motion. See [Where stars are torn apart](#where-stars-are-torn-apart). |
-| `JET_SPEED`, `JET_LIFE` | 12 S/s, 0.8 s | Jet length is about speed × life. |
+| `JET_SPEED`, `JET_LIFE` | 12 S/s, 0.8 s | Jet length is about speed × life, times 1 + `SPIN.jets` × spin². |
+| `SPIN` | most 0.998 · gain 1.5 · worth 0.25 · jets 1 · scatter 0.3–0.9 · cores 0.3–0.95 · rivals 0.1–0.7 · flatten 0.4 · shift 0.15 · beam 0.8 | Spin. Matter worth `share` of a hole's mass takes its spin 1 − e^(−`gain` · share) of the way to `most` (`spinUp()`): about 0.88 after a tier from none, 0.5 after 12 s at the Eddington limit. It makes what's swallowed worth 1 + `worth` × spin (`spinWorth()`), jets 1 + `jets` × spin² as fast, and the Hills mass up to `TIDE.spun` times as heavy. Boosting burns `spinEnergy()` (up to 29% of the mass) before mass. A merger mixes the spins by mass and pulls the result toward a random spin in `scatter` by 4m₁m₂/(m₁ + m₂)² (`mergedSpin()`). Cores and rivals start in `cores` and `rivals`, from a hash of their key, so no seeded stream changes. In the lens pass the shadow is cut flat `flatten` × spin of its radius in on the side turning toward you, shifted `shift` × spin the other way, and its ring is 1 ± `beam` × spin as bright toward and away, each times how edge-on it's seen. See [Spin](#spin). |
 | `WARP` | outer 2.2 · shrink 0.25 · twist 0.5 · flatten 0.5 | How stars near a roaming hole are drawn. The shader and `warpToward()` both read these, so they stay in sync. |
 | `STAR_SIZE` | 14 | Base point size, multiplied by the pixel ratio. |
 | `EINSTEIN` | 1.3 | Einstein-ring radius in S. Higher values give stronger lensing. |
@@ -146,11 +147,12 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 `FULL_FEED` caps how fast anything feeds, so it sets the shortest time a tier can take. Everything is in shares of your mass, so it's the same at every tier:
 
 ```
-fastest tier = ln(TIER_GROWTH³) / (FULL_FEED − HAWKING)      defaults: ln 4.096 / 0.037 ≈ 38 s
-boosting all the while: ln(TIER_GROWTH³) / (FULL_FEED − HAWKING − BOOST_COST)  ≈ 64 s
+fastest tier = ln(TIER_GROWTH³) / (FULL_FEED − DRAIN)      defaults: ln 4.096 / 0.037 ≈ 38 s
+boosting all the while: ln(TIER_GROWTH³) / (FULL_FEED − DRAIN − BOOST_COST)  ≈ 64 s
+spinning flat out: ln(TIER_GROWTH³) / (FULL_FEED · spinWorth(SPIN.most) − DRAIN)  ≈ 30 s
 ```
 
-`test/config.test.js` checks that `FULL_FEED` stays above `HAWKING + BOOST_COST` (feeding at the limit outgrows the drain even while boosting), that the fastest tier stays between 30 s and a minute, and that even the slowest gust carries matter past your reach (`speed · (1 − spread) / drag · (1 − e^(−drag · life))` > `REACH`; about 6.6 against 5, and 11 for an average gust).
+`test/config.test.js` checks that `FULL_FEED` stays above `DRAIN + BOOST_COST` (feeding at the limit outgrows the drain even while boosting), that the fastest tier stays between 30 s and a minute, and over 25 s spinning flat out, and that even the slowest gust carries matter past your reach (`speed · (1 − spread) / drag · (1 − e^(−drag · life))` > `REACH`; about 6.6 against 5, and 11 for an average gust).
 
 - **What it changes.** Feeding steadily along a galaxy's rim stays under the limit, so nothing changes there. Diving into a tier-3 galaxy's bulge used to reach about 6% a second for a few seconds; now it holds at 4% (5.5% for the first second, while the saved half second goes), and a 12 s dive through the middle measured 2.2% a second overall, with up to about 1,900 particles in the wind at once.
 - **`store`** lets a burst through: at 0.5 s, a hole that's been idle can take 2% of its mass at once before the wind starts. Raise it and the limit only bites on long gorges; at 0 every frame is capped and the wind flickers on and off with each lump of stars.
@@ -172,9 +174,19 @@ The tidal radius is the real ratio of a sun-like star's tidal radius to a black 
 | 3.4 | 121 | 0.88 S | swallowed whole |
 | 5 | 1,153 | 0.20 S | swallowed whole |
 
-`test/config.test.js` keeps the Hills mass between the Whirlpool's and the Milky Way's arrival masses, every star torn at once at tier 1, none at tier 5, and spin raising it. A stream is a stretched point sprite, so on screen it costs fill like a sprite up to `most` pixels across; lower `most` if that shows on phones. A stream's light is spread along it rather than added to, so long streams don't brighten the disk.
+`test/config.test.js` keeps the Hills mass between the Whirlpool's and the Milky Way's arrival masses, every star torn at once at tier 1, none at tier 5, and spin raising it. Spun up to 0.9 it's 640 million M☉, so a hole fed up to that goes on tearing stars apart through tier 4. A stream is a stretched point sprite, so on screen it costs fill like a sprite up to `most` pixels across; lower `most` if that shows on phones. A stream's light is spread along it rather than added to, so long streams don't brighten the disk.
 
 Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, radius 0.4, threshold 0.55.
+
+### Spin
+
+Spin is a second thing to grow, so its constants trade how much it's worth against how fast it comes and goes:
+
+- **`gain`** sets how fast feeding spins you up. At 1.5, half a tier's growth (ln 2 of your mass) takes you from none to about 0.65, and a whole tier to 0.88, so you see your shadow change within a galaxy. Much higher and every hole sits near the top, so it stops being a choice; much lower and it hardly moves in a tier.
+- **`worth`** is what spin is worth while feeding. It multiplies the mass gained, not the matter the Eddington limit counts, so at the limit it raises the growth rate by up to `worth`: `test/config.test.js` keeps a tier spinning flat out over 25 s (30 s at 0.25), and spin worth no more than 1.3. It also slightly breaks the rule that a galaxy is worth a tier of growth (1 + `STARS_MASS` + `CORE_MASS` ≈ `TIER_GROWTH³`, which counts mass at no spin): spinning at 0.88, a galaxy's stars are worth 1.22 times as much, about a twentieth of a tier more, which a few seconds of boosting spends.
+- **Boosting against spin** uses the real energy of a hole's rotation, `spinEnergy()` = 1 − √((1 + √(1 − spin²)) / 2) of its mass. It goes as spin²/8 at low spin, so a little spin buys almost no boosting (at 0.5, about 2 s), and most of it is near the top (at 0.9, about 10 s; at 0.998, 18 s). Boosting spends it fast: 10 s from 0.9 to nothing, while feeding at the limit takes about 40 s to put it back.
+- **`scatter`** is where an equal-mass merger leaves the spin, whatever the two had. Real mergers of holes without spin end near 0.69; the range around it keeps a merger a gamble. The pull toward it goes by the symmetric mass ratio, so a 1:10 meal moves it a third of the way, a 1:100 one 4%.
+- **`flatten`, `shift` and `beam`** are only looks. `flatten` + `shift` must stay under 1 or the flat side would cut past the shadow's middle (`test/config.test.js` checks it), and `beam` under 1 so the far side of the ring never goes negative. Seen from the default camera elevation (0.9 radians), a hole shows 0.62 of its spin, so the cut there is a quarter of the radius at full spin.
 
 ### The Video tab's presets
 

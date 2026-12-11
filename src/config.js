@@ -37,9 +37,11 @@ export const massTier = (mass) => Math.log(Math.max(mass, 1e-9)) / (3 * Math.log
 export const THRUST = 30; // acceleration, shadow radii / s²
 export const DRAG = 2; // 1/s, so top speed is THRUST / DRAG = 15 shadow radii per second
 export const BOOST = 1.8;
-// You lose mass all the time: Hawking radiation costs HAWKING of your mass per second, and boosting burns
-// BOOST_COST more. Both are shares of your mass, so they feel the same at every size.
-export const HAWKING = 0.003;
+// You lose mass all the time: the drain costs DRAIN of your mass per second, and boosting burns BOOST_COST more,
+// out of your spin first (see SPIN) and your mass once that's gone. Both are shares of your mass, so they feel the
+// same at every size. The drain is a game rule with no real counterpart: real supermassive black holes are colder
+// than the cosmic microwave background, so it's never called Hawking radiation.
+export const DRAIN = 0.003;
 export const BOOST_COST = 0.015;
 // Every black hole pulls with PULL · S³ / d², where S is its shadow radius (so the pull is proportional to
 // its mass). Against a black hole your own size, that beats your thrust inside 2.5 S: the point of no return.
@@ -123,6 +125,38 @@ export const TIDE = { hills: 100, spun: 7, flare: 3, fade: 0.5, arc: 0.45, grow:
 export const hillsMass = (spin = 0) => TIDE.hills * (1 + (TIDE.spun - 1) * spin);
 // Where a black hole of `mass` tears sun-like stars apart, in its shadow radii (under 1: they cross its shadow whole).
 export const tidalRadius = (mass, spin = 0) => (hillsMass(spin) / mass) ** (2 / 3);
+
+// Spin, from 0 to SPIN.most (the most matter falling in can spin a black hole up to). Feeding spins a black hole up:
+// matter worth `share` of its mass takes it 1 − e^(−gain · share) of the way to `most` (spinUp() in holes.js), so a
+// tier's growth from no spin leaves it at about 0.88. Spin makes what it swallows worth up to 1 + `worth` times as much
+// (spinWorth()), as a spinning hole turns more of it into light; drives its jets up to 1 + `jets` times as fast, by
+// spin² (the Blandford–Znajek power goes as spin²); and raises the Hills mass (hillsMass()). Boosting burns the spin's
+// own energy, spinEnergy() of the mass (29% at spin 1), before any mass (spendSpin()). A merger mixes the two spins by
+// mass, then scatters the result toward a random spin in `scatter`, the more the closer the masses (mergedSpin()).
+// Cores and rivals start with a spin in `cores` or `rivals`, from their key; you start with none.
+// In the lens pass a spinning hole's shadow is cut flat on the side turning toward you, up to `flatten` of its radius
+// in, and shifted `shift` of its radius the other way, and its photon ring is up to 1 ± `beam` as bright on the side
+// turning toward you and away, each by spin and by how edge-on it's seen.
+export const SPIN = {
+  most: 0.998,
+  gain: 1.5,
+  worth: 0.25,
+  jets: 1,
+  scatter: [0.3, 0.9],
+  cores: [0.3, 0.95],
+  rivals: [0.1, 0.7],
+  flatten: 0.4,
+  shift: 0.15,
+  beam: 0.8,
+};
+export const spinWorth = (spin) => 1 + SPIN.worth * spin;
+// The share of a black hole's mass that's the energy of its spin: 1 − √((1 + √(1 − spin²)) / 2), from its
+// irreducible mass. 29% at spin 1, 13% at 0.85, 3% at 0.5. spinOfEnergy() is the other way round.
+export const spinEnergy = (spin) => 1 - Math.sqrt((1 + Math.sqrt(Math.max(0, 1 - spin * spin))) / 2);
+export const spinOfEnergy = (energy) => {
+  const left = 2 * (1 - energy) ** 2 - 1; // √(1 − spin²)
+  return Math.sqrt(Math.max(0, 1 - Math.min(1, Math.max(0, left)) ** 2));
+};
 
 // Stars near a roaming black hole are drawn pulled in and swirled around it. The vertex shader does it, and
 // warpToward() repeats it on the CPU so a captured star starts out exactly where it was drawn.

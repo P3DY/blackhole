@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COSMOS,
   DRAG,
-  HAWKING,
+  DRAIN,
   REACH,
   START_MASS,
   STAR_CAP,
@@ -46,7 +46,7 @@ function flyAround(name, fraction, seconds, worth = (mass, part, eater) => starW
       gain += worth(part.masses[i], part, mass);
       return true;
     });
-    mass = (mass + gain) * Math.exp(-HAWKING * dt);
+    mass = (mass + gain) * Math.exp(-DRAIN * dt);
     angle += ((THRUST / DRAG) * shadowOf(mass) * dt) / radius;
   }
   return mass;

@@ -108,7 +108,7 @@ export function createDisk(material) {
         const hole = slots[slot];
         if (!hole) continue;
         holes[slot].set(hole.position.x, hole.position.y, hole.position.z, Math.max(hole.size, 1e-4));
-        tidal[slot] = hole.mass > 0 ? tidalRadius(hole.mass) * hole.size : 0;
+        tidal[slot] = hole.mass > 0 ? tidalRadius(hole.mass, hole.spin) * hole.size : 0;
       }
       let i = 0;
       let blows = false;

@@ -150,11 +150,13 @@ Status: Done
 
 ### M14 · Spin
 
-Status: Todo
+Status: Done
 
-[Spin](roadmap.md#physics-that-plays), and [reframing the drain](roadmap.md#reframing-the-drain).
+[Spin](gameplay.md#spin), and reframing the drain (from [Physics that plays](roadmap.md#physics-that-plays)).
 
 - **Your call:** whether boosting spends spin before mass, and what happens to the idle drain (keep it unnamed, or replace it).
+
+  Decided: boosting spends spin before mass; the idle drain stays as it is, unnamed (`DRAIN`, never called Hawking radiation).
 - **Done when:** spin grows with feeding and scatters on mergers; it raises what matter is worth, the jets' strength and the Hills mass (pass it to `tidalRadius()` in `disk.js`); a spinning hole's shadow is flattened on one side and its ring brighter on one side, with the warp untouched; the hunt inequality is rechecked in tests if boosting changes.
 - **Play:** feed hard at tier 2 and watch your shadow change; merge with a rival and watch it again.
 

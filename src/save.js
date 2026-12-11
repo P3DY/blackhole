@@ -8,7 +8,7 @@
 import { STORAGE } from './config.js';
 
 // Bump this when a checkpoint's shape changes, so older saves are ignored rather than half restored.
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 const DB_NAME = STORAGE;
 const STORE = 'saves';
@@ -39,7 +39,7 @@ export function fits(saved, { seed, counts }) {
 
 // A checkpoint summed up as plain JSON, for the smoke test to compare what was saved with what a reload brought
 // back: each opening field's stars left and a checksum of its bits, each cell delta's fields left, core and rival,
-// each black hole's key, state, mass, place and Eddington allowance (to 9 digits, and sorted, since slots can change),
+// each black hole's key, state, mass, spin, place and Eddington allowance (to 9 digits, and sorted, since slots can change),
 // the disk's count and checksums of its positions, its wind and its tides, the stats, the places named and whether you've won.
 export function summarize({ fields, cosmos, holes, disk, stats, visited, won }) {
   const sum = (bytes) => bytes.reduce((total, byte, i) => (total + byte * (i + 1)) % 1000003, 0);
@@ -51,6 +51,7 @@ export function summarize({ fields, cosmos, holes, disk, stats, visited, won }) 
         hole.key,
         hole.state,
         +hole.mass.toPrecision(9),
+        +(hole.spin ?? 0).toPrecision(9),
         +hole.position.x.toPrecision(9),
         +hole.position.z.toPrecision(9),
         +(hole.allowance ?? 0).toPrecision(9),

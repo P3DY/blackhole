@@ -187,6 +187,8 @@ try {
     await page.waitForTimeout(3000);
     await page.keyboard.up('Shift');
     await page.keyboard.up('KeyW');
+    // Boosting has burned whatever spin you had, so give you some for the checkpoint to keep.
+    await page.evaluate(() => window.blackHole.debug.spin(0.6));
     const saved = await page.evaluate(() => window.blackHole.debug.save());
     await page.reload();
     await started();

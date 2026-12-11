@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { DRAG, PULL, REACH, RINGS, THRUST, WARP, shadowOf } from './config.js';
+import { DRAG, PULL, REACH, RINGS, SPIN, THRUST, WARP, shadowOf, spinEnergy, spinOfEnergy } from './config.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 
 // You, the rivals and the galaxy cores are all the same kind of object. `key` names it for good, across
 // checkpoints, and `article` says its name reads "the …" in a sentence ("the Triangulum core", but "Sköll").
+// Cores and rivals start with a spin of their own, picked by their key; you start with none.
 export function createHole(kind, name, mass, { key = `${kind}:${name}`, article = false } = {}) {
+  const spin = kind === 'player' ? 0 : startSpin(key, kind === 'core' ? SPIN.cores : SPIN.rivals);
   return {
     kind, // 'player', 'rival' or 'core'
     name,
@@ -14,6 +16,8 @@ export function createHole(kind, name, mass, { key = `${kind}:${name}`, article 
     index: -1, // its slot (see addHole() in game.js); accretion-disk particles refer to their black hole by it
     startMass: mass,
     mass,
+    startSpin: spin,
+    spin, // 0 to SPIN.most: grows as it feeds, scatters as it merges, and boosting burns it (see SPIN)
     shadow: shadowOf(mass), // eases toward shadowOf(mass), so growth spurts aren't jumps
     size: shadowOf(mass), // the shadow as drawn: shrinks while falling, 0 once gone
     position: new THREE.Vector3(),
@@ -34,6 +38,41 @@ export function createHole(kind, name, mass, { key = `${kind}:${name}`, article 
     cuedAt: -Infinity, // game time it last did
     ai: null, // rivals only: { mode, galaxy, timer, rest }
   };
+}
+
+// A spin in [low, high) that's always the same for `key`, from a hash of it, so it touches no seeded stream.
+export function startSpin(key, [low, high]) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return low + ((h >>> 0) / 4294967296) * (high - low);
+}
+
+// Spin after swallowing matter worth `share` of the black hole's mass: 1 − e^(−SPIN.gain · share) of the way to
+// SPIN.most, however the matter came in.
+export function spinUp(spin, share) {
+  return spin + (SPIN.most - spin) * (1 - Math.exp(-SPIN.gain * Math.max(share, 0)));
+}
+
+// Boosting for a moment that costs `cost` of a black hole's mass: it burns its spin's energy (spinEnergy()) first.
+// Returns the spin left, and the cost left over for its mass once the spin has run out (0 while it lasts).
+export function spendSpin(spin, cost) {
+  const energy = spinEnergy(spin);
+  if (energy >= cost) return { spin: spinOfEnergy(energy - cost), cost: 0 };
+  return { spin: 0, cost: cost - energy };
+}
+
+// The spin of the black hole two make, weighing `mass` and `otherMass` and spinning `spin` and `otherSpin`: their
+// spins mixed by mass, then pulled toward a random spin in SPIN.scatter (`random`, 0–1, picks it) by the symmetric
+// mass ratio, 4·m1·m2 / (m1 + m2)²: all the way for equal masses, hardly at all for a small meal.
+export function mergedSpin(spin, mass, otherSpin, otherMass, random) {
+  const total = Math.max(mass + otherMass, 1e-30);
+  const mixed = (spin * mass + otherSpin * otherMass) / total;
+  const equal = (4 * mass * otherMass) / (total * total);
+  const [low, high] = SPIN.scatter;
+  return Math.min(SPIN.most, mixed + equal * (low + random * (high - low) - mixed));
 }
 
 // Which side of you a black hole weighing `mass` is on, and how far, for you weighing `yours`: 0 at RINGS.blend[0]

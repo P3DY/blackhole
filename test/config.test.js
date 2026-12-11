@@ -7,9 +7,9 @@ import {
   CAMERA_DISTANCE,
   CAMERA_FARTHEST,
   CORE_MASS,
+  DRAIN,
   EDDINGTON,
   FULL_FEED,
-  HAWKING,
   HUNT_PREY,
   HUNT_TIME,
   LESSONS,
@@ -20,6 +20,7 @@ import {
   QUALITY,
   REACH,
   RIVAL_PACE,
+  SPIN,
   STARS_MASS,
   STAR_CAP,
   STREAM,
@@ -28,8 +29,11 @@ import {
   hillsMass,
   radiusOf,
   shadowOf,
+  spinEnergy,
+  spinWorth,
   tidalRadius,
 } from '../src/config.js';
+import { spendSpin } from '../src/holes.js';
 
 // The balance rules and capacity limits CLAUDE.md and docs/tuning.md state.
 describe('config', () => {
@@ -70,19 +74,34 @@ describe('config', () => {
     expect(LESSONS.loops * LESSONS.period).toBeLessThanOrEqual(30);
   });
 
+  // Boosting burns spin before mass (spendSpin()), so the worst case is a hole with no spin, where it all comes out
+  // of your mass, as the inequality assumes. With any spin, a whole hunt of boosting leaves you at least as heavy.
   it('lets you escape every hunt by boosting', () => {
-    const slowest = Math.cbrt(1 / HUNT_PREY) * Math.exp(((HAWKING + BOOST_COST) * HUNT_TIME) / 3) * RIVAL_PACE.hunt;
+    const slowest = Math.cbrt(1 / HUNT_PREY) * Math.exp(((DRAIN + BOOST_COST) * HUNT_TIME) / 3) * RIVAL_PACE.hunt;
     expect(slowest).toBeLessThan(BOOST);
+    const dt = 1 / 60;
+    for (const start of [0, 0.3, 0.7, SPIN.most]) {
+      let spin = start;
+      let mass = 1;
+      for (let t = 0; t < HUNT_TIME; t += dt) {
+        const spent = spendSpin(spin, BOOST_COST * dt);
+        spin = spent.spin;
+        mass *= Math.exp(-DRAIN * dt - spent.cost);
+      }
+      expect(mass).toBeGreaterThanOrEqual(Math.exp(-(DRAIN + BOOST_COST) * HUNT_TIME) - 1e-9);
+    }
   });
 
   it('keeps the Eddington limit above the drain, and paces a tier at it', () => {
-    // Feeding at the limit outgrows Hawking radiation even while boosting.
-    expect(FULL_FEED).toBeGreaterThan(HAWKING + BOOST_COST);
+    // Feeding at the limit outgrows the drain even while boosting.
+    expect(FULL_FEED).toBeGreaterThan(DRAIN + BOOST_COST);
     // The fastest a galaxy's worth of growth can go: about 38 s at the defaults. Under half a minute the limit
-    // hardly bites; over a minute, a tier drags.
-    const fastestTier = Math.log(TIER_GROWTH ** 3) / (FULL_FEED - HAWKING);
+    // hardly bites; over a minute, a tier drags. Spinning flat out makes it worth more, but not much faster.
+    const fastestTier = Math.log(TIER_GROWTH ** 3) / (FULL_FEED - DRAIN);
     expect(fastestTier).toBeGreaterThan(30);
     expect(fastestTier).toBeLessThan(60);
+    const fastestSpun = Math.log(TIER_GROWTH ** 3) / (FULL_FEED * spinWorth(SPIN.most) - DRAIN);
+    expect(fastestSpun).toBeGreaterThan(25);
     // Even the slowest, shortest gust of the wind carries matter out past your reach, where something else can take it.
     const slowest = EDDINGTON.speed * (1 - EDDINGTON.spread);
     const shortest = EDDINGTON.life * (1 - EDDINGTON.spread);
@@ -103,6 +122,22 @@ describe('config', () => {
     expect(hillsMass(0.5)).toBeGreaterThan(hillsMass(0));
     expect(hillsMass(1)).toBeGreaterThan(hillsMass(0.5));
     expect(tidalRadius(arrivalMass(radiusOf(4)), 1)).toBeGreaterThan(1);
+  });
+
+  // Spin (SPIN): a real black hole's spin stops just short of 1, its energy is at most 29% of its mass, and spin is
+  // worth having but doesn't upend the balance of a galaxy's worth (1 + STARS_MASS + CORE_MASS).
+  it('keeps spin within what a real black hole can have, and worth a little', () => {
+    expect(SPIN.most).toBeLessThan(1);
+    expect(spinEnergy(1)).toBeCloseTo(1 - Math.SQRT1_2, 12);
+    expect(spinEnergy(0)).toBe(0);
+    for (const range of [SPIN.cores, SPIN.rivals, SPIN.scatter]) {
+      expect(range[0]).toBeGreaterThanOrEqual(0);
+      expect(range[1]).toBeLessThanOrEqual(SPIN.most);
+    }
+    expect(spinWorth(SPIN.most)).toBeLessThanOrEqual(1.3);
+    // The shadow stays a shadow: cut no further in than its middle's side of the shift.
+    expect(SPIN.flatten + SPIN.shift).toBeLessThan(1);
+    expect(SPIN.beam).toBeLessThan(1);
   });
 
   it('fits slots in the disk pool and warps in the slots', () => {
