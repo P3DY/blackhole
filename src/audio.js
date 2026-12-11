@@ -74,7 +74,7 @@ export function createAudio({ camera, settings }) {
   let unlocked = false; // whether a click, tap or key press has started the context
   let muted = readFlag(MUTE_STORAGE);
   let master, horizon, musicBus, ambience, effects, reverb, feedSend, pink, brown;
-  let wind, rumble, tension, vortex;
+  let wind, rumble, tension, vortex, hiss;
   let feedSound = null; // the chosen feeding sound, once built: { key, out, sources, follow }
   // Rendering needs no click, so it starts now and is usually done before the first one.
   const score = typeof OfflineAudioContext === 'undefined' ? null : renderMusic();
@@ -175,6 +175,10 @@ export function createAudio({ camera, settings }) {
     vortex = { filter: new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 600, Q: 5 }), gain: new GainNode(ctx, { gain: 0 }) };
     loopNoise(pink).connect(vortex.filter).connect(vortex.gain).connect(effects);
     wobble(0.7, 250, vortex.filter.frequency);
+    // Past the Eddington limit, the wind blowing out of your disk hisses over it: bright noise, gusting.
+    hiss = { filter: new BiquadFilterNode(ctx, { type: 'highpass', frequency: 3500, Q: 0.8 }), gain: new GainNode(ctx, { gain: 0 }) };
+    loopNoise(pink).connect(hiss.filter).connect(hiss.gain).connect(effects);
+    wobble(2.3, 900, hiss.filter.frequency);
     feedSend = new GainNode(ctx, { gain: 0.3 });
     feedSend.connect(reverb);
     useFeed();
@@ -498,6 +502,9 @@ export function createAudio({ camera, settings }) {
       glide(rumble.gain, alive ? 0.15 + 0.08 * weight : 0.1, 0.5);
       glide(vortex.filter.frequency, 500 + 1500 * feeding, 0.3);
       glide(vortex.gain.gain, 0.3 * feeding);
+      const blowing = alive ? player.outflow : 0;
+      glide(hiss.filter.frequency, 3000 + 3000 * blowing, 0.3);
+      glide(hiss.gain.gain, 0.35 * Math.sqrt(blowing), 0.2);
       feedSound.follow(feeding);
       glide(tension.filter.frequency, 70 + 450 * threat, 0.3);
       glide(tension.rate.frequency, 1.5 + 5 * threat, 0.3);
