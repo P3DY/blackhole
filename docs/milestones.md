@@ -155,12 +155,12 @@ Status: Todo
 [Spin](roadmap.md#physics-that-plays), and [reframing the drain](roadmap.md#reframing-the-drain).
 
 - **Your call:** whether boosting spends spin before mass, and what happens to the idle drain (keep it unnamed, or replace it).
-- **Done when:** spin grows with feeding and scatters on mergers; it raises what matter is worth and the jets' strength; a spinning hole's shadow is flattened on one side and its ring brighter on one side, with the warp untouched; the hunt inequality is rechecked in tests if boosting changes.
+- **Done when:** spin grows with feeding and scatters on mergers; it raises what matter is worth, the jets' strength and the Hills mass (pass it to `tidalRadius()` in `disk.js`); a spinning hole's shadow is flattened on one side and its ring brighter on one side, with the warp untouched; the hunt inequality is rechecked in tests if boosting changes.
 - **Play:** feed hard at tier 2 and watch your shadow change; merge with a rival and watch it again.
 
 ### M15 · Tidal disruption
 
-Status: Todo
+Status: Done
 
 [Tidal disruption](roadmap.md#physics-that-plays): stars stretch and flare as they fall in, until you pass the Hills mass, where they vanish whole.
 

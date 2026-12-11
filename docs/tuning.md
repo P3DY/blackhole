@@ -133,6 +133,7 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 | `SETTLE` | 4 | How quickly a captured star's own velocity blends into the orbit. |
 | `FULL_FEED` | 0.04 | The growth rate (mass per second, as a share of your mass) that counts as feeding flat out. It sets the meter, the photon ring glow and the jets, and it's the Eddington limit: no black hole takes in more than this. |
 | `EDDINGTON` | store 0.5 · speed 14 · spread 0.4 · lift 0.15 · drag 1.2 · life 2.5 · fall 0.15 · swirl 3 · settle 3 | The Eddington wind. `store`: seconds of feeding at the limit a hole saves up while it feeds slower. Then how matter past the limit is blown out, in shadow radii per second (`speed`, ± `spread` of it, `lift` of it up or down), slowed by `drag` (1/s) for `life` seconds (± `spread`). And how it comes back: falling in at `fall` of the disk's inflow and turning 1 + `swirl` times as fast as the disk there, easing into the disk's own flow over `settle` seconds. |
+| `TIDE` | hills 100 · spun 7 · flare 3 · fade 0.5 · arc 0.45 · grow 1.2 · most 48 | Tidal disruption. A sun-like star is torn apart (hills / M)^⅔ shadow radii out (`tidalRadius()`), so `hills` is the mass where that reaches the shadow: the Hills mass, 10⁸ M☉. Spin multiplies it by up to `spun` (`hillsMass(spin)`). A torn star flares to 1 + `flare` times as bright and bluer, fading over `fade` s, and is drawn as a stream up to `arc` radians of its orbit long (counting no further out than your reach), reaching 63% of that after `grow` s, and at most `most` CSS pixels. See [Where stars are torn apart](#where-stars-are-torn-apart). |
 | `JET_SPEED`, `JET_LIFE` | 12 S/s, 0.8 s | Jet length is about speed × life. |
 | `WARP` | outer 2.2 · shrink 0.25 · twist 0.5 · flatten 0.5 | How stars near a roaming hole are drawn. The shader and `warpToward()` both read these, so they stay in sync. |
 | `STAR_SIZE` | 14 | Base point size, multiplied by the pixel ratio. |
@@ -157,6 +158,21 @@ boosting all the while: ln(TIER_GROWTH³) / (FULL_FEED − HAWKING − BOOST_COS
 - **The disk pool** holds the backlog: matter in the wind and on its way back stays in the pool longer, so a gorging hole holds more particles than it used to. That's well inside `DISK_CAPACITY`, but if the pool fills, capture waits for room.
 - **The wind's reach** (`speed`, `drag`, `life`) decides who can take it. Shorten it below `REACH` and it falls back inside your own reach, where nothing else gets to it.
 - **The way back** (`fall`, `swirl`, `settle`) is only looks, and the mass gets in a little later the slower it is. The disk's inflow grows with radius while its turn falls as r^−1.5, so matter dropped into the plain flow at 11 shadow radii falls nearly straight in, and the whole wind shrank back as one blob. Falling at 15% and turning 4× as fast makes it spiral in instead. Its `life` is spread too, so a burst of wind doesn't all turn back at once.
+
+### Where stars are torn apart
+
+The tidal radius is the real ratio of a sun-like star's tidal radius to a black hole's horizon, (`hills` / M)^⅔, measured in shadow radii. The game's shadow grows as ∛M rather than M, but everything in the disk is in shadow radii, so this is what sets the look at each tier:
+
+| Tier | Arrival mass | Tidal radius | So |
+|-----:|-------------:|-------------:|----|
+| 0 | 1 | 21.5 S | torn as soon as caught (reach is 5 S) |
+| 1 | 4.1 | 8.4 S | the same, up to 8.9 million M☉ (tier 1.6), where it's 5 S |
+| 2 | 16.8 | 3.3 S | torn partway in |
+| 3 | 68.7 | 1.3 S | torn just outside the shadow, flaring at its edge |
+| 3.4 | 121 | 0.88 S | swallowed whole |
+| 5 | 1,153 | 0.20 S | swallowed whole |
+
+`test/config.test.js` keeps the Hills mass between the Whirlpool's and the Milky Way's arrival masses, every star torn at once at tier 1, none at tier 5, and spin raising it. A stream is a stretched point sprite, so on screen it costs fill like a sprite up to `most` pixels across; lower `most` if that shows on phones. A stream's light is spread along it rather than added to, so long streams don't brighten the disk.
 
 Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, radius 0.4, threshold 0.55.
 
