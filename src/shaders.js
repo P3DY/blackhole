@@ -1,4 +1,4 @@
-import { BEAMING, EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MAX_WARPS, MERGER, WARP } from './config.js';
+import { BEAMING, EDDINGTON, EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MAX_WARPS, MERGER, WARP } from './config.js';
 
 const glsl = (value) => value.toFixed(4);
 
@@ -94,6 +94,7 @@ export const diskVertexShader = /* glsl */ `
   attribute vec3 aColor;
   attribute float aScale;
   attribute float aSlot; // the slot of the black hole this particle orbits
+  attribute float aWind; // seconds it has left in the Eddington wind, or 0 in the disk
 
   varying vec3 vColor;
 
@@ -121,7 +122,12 @@ export const diskVertexShader = /* glsl */ `
 
     float size = uSize * aScale / -view.z;
     gl_PointSize = max(size, 1.0);
-    vColor = mix(aColor, hot, heat) * (0.8 + 1.4 * heat) * beaming * min(size, 1.0);
+    vec3 color = mix(aColor, hot, heat) * (0.8 + 1.4 * heat) * beaming;
+
+    // Blown out past the Eddington limit, it's a pale gust instead, fading as it slows and spreads.
+    float gust = clamp(aWind / ${glsl(EDDINGTON.life)}, 0.0, 1.0);
+    if (aWind > 0.0) color = mix(aColor, vec3(0.72, 0.84, 1.0), 0.65) * (0.35 + 0.75 * gust);
+    vColor = color * min(size, 1.0);
   }
 `;
 

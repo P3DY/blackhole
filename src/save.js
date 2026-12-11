@@ -8,7 +8,7 @@
 import { STORAGE } from './config.js';
 
 // Bump this when a checkpoint's shape changes, so older saves are ignored rather than half restored.
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 const DB_NAME = STORAGE;
 const STORE = 'saves';
@@ -29,6 +29,7 @@ export function fits(saved, { seed, counts }) {
     Array.isArray(checkpoint.holes) &&
     checkpoint.holes.some((hole) => hole?.key === 'player') &&
     checkpoint.disk?.positions instanceof Float32Array &&
+    checkpoint.disk.winds instanceof Float32Array &&
     Boolean(checkpoint.stats) &&
     Boolean(checkpoint.view)
   );
@@ -36,17 +37,24 @@ export function fits(saved, { seed, counts }) {
 
 // A checkpoint summed up as plain JSON, for the smoke test to compare what was saved with what a reload brought
 // back: each opening field's stars left and a checksum of its bits, each cell delta's fields left, core and rival,
-// each black hole's key, state, mass and place (to 9 digits, and sorted, since slots can change), the disk's count
-// and a checksum of its positions, the stats, the places named and whether you've won.
+// each black hole's key, state, mass, place and Eddington allowance (to 9 digits, and sorted, since slots can change),
+// the disk's count and checksums of its positions and its wind, the stats, the places named and whether you've won.
 export function summarize({ fields, cosmos, holes, disk, stats, visited, won }) {
   const sum = (bytes) => bytes.reduce((total, byte, i) => (total + byte * (i + 1)) % 1000003, 0);
   return {
     fields: fields.map(({ eaten, remaining }) => [remaining, sum(eaten)]),
     cosmos: [...cosmos].map(([key, delta]) => [key, delta.fields.map((field) => field?.remaining ?? null), delta.core, delta.rival]).sort(),
     holes: holes
-      .map((hole) => [hole.key, hole.state, +hole.mass.toPrecision(9), +hole.position.x.toPrecision(9), +hole.position.z.toPrecision(9)])
+      .map((hole) => [
+        hole.key,
+        hole.state,
+        +hole.mass.toPrecision(9),
+        +hole.position.x.toPrecision(9),
+        +hole.position.z.toPrecision(9),
+        +(hole.allowance ?? 0).toPrecision(9),
+      ])
       .sort(),
-    disk: [disk.count, sum(new Uint8Array(disk.positions.buffer, disk.positions.byteOffset, disk.positions.byteLength))],
+    disk: [disk.count, ...[disk.positions, disk.winds].map((array) => sum(new Uint8Array(array.buffer, array.byteOffset, array.byteLength)))],
     stats,
     visited: [...visited].sort(),
     won,

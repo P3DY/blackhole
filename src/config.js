@@ -103,6 +103,12 @@ export const JET_CAPACITY = 4096;
 export const JET_SPEED = 12; // shadow radii per second
 export const JET_LIFE = 0.8; // seconds
 export const FULL_FEED = 0.04; // growing 4% per second counts as feeding flat out: brightest ring, strongest jets
+// The Eddington limit: FULL_FEED is also as fast as any black hole can feed. Each one may take in FULL_FEED of its
+// mass per second, and can save up `store` seconds of that while it feeds slower. Matter reaching its shadow past
+// that is blown back out as a wind: flung outward at `speed` shadow radii per second (give or take `spread` of
+// it, and `lift` of it up or down), slowed by `drag` (1/s) for `life` seconds, then it falls back into the disk.
+// While it flies, any other roaming black hole whose reach it crosses takes it.
+export const EDDINGTON = { store: 0.5, speed: 14, spread: 0.4, lift: 0.15, drag: 1.2, life: 2.5 };
 
 // Stars near a roaming black hole are drawn pulled in and swirled around it. The vertex shader does it, and
 // warpToward() repeats it on the CPU so a captured star starts out exactly where it was drawn.

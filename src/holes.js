@@ -24,6 +24,8 @@ export function createHole(kind, name, mass, { key = `${kind}:${name}`, article 
     fallFrom: 1,
     feedRate: 0, // mass absorbed per second, smoothed
     appetite: 0, // feedRate as a share of FULL_FEED: drives the photon ring and jets
+    allowance: 0, // mass it can still take in before the Eddington limit blows the rest out (see EDDINGTON)
+    outflow: 0, // how much it's blowing out, as a share of FULL_FEED, smoothed: drives the hiss
     jetsDue: 0,
     edible: false, // lighter than you
     tint: new THREE.Color(), // its photon ring's color, easing toward whichever side of you it's on
