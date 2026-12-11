@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { JET_CAPACITY, JET_LIFE, JET_SPEED, SHADOW_SIZE } from './config.js';
+import { JET_CAPACITY, JET_LIFE, JET_SPEED, SHADOW_SIZE, SPIN } from './config.js';
 
-// Relativistic jets: streams of particles shot out of both poles of each black hole, as strong as it's feeding.
+// Relativistic jets: streams of particles shot out of both poles of each black hole, as many as it's feeding, and as
+// fast and wide as it's spinning.
 export function createJets(material) {
   const capacity = JET_CAPACITY;
   const positions = new Float32Array(capacity * 3);
@@ -30,9 +31,12 @@ export function createJets(material) {
   return {
     points,
 
-    // Fires this frame's share of `hole`'s jets: up to 600 particles a second when feeding flat out.
+    // Fires this frame's share of `hole`'s jets: up to 600 particles a second when feeding flat out, shot up to
+    // 1 + SPIN.jets times as fast (so as far) and √ that as wide by its spin², as a jet's power goes.
     emit(hole, delta) {
       hole.jetsDue = Math.min(hole.jetsDue + hole.appetite * 600 * delta, 8);
+      const power = 1 + SPIN.jets * hole.spin * hole.spin;
+      const wide = Math.sqrt(power);
       const shadow = hole.size;
       const origin = hole.position;
       for (; hole.jetsDue >= 1; hole.jetsDue--) {
@@ -44,9 +48,9 @@ export function createJets(material) {
         positions[i * 3 + 1] = origin.y;
         positions[i * 3 + 2] = origin.z + (Math.random() - 0.5) * spread;
         velocities[i * 3] = (Math.random() - 0.5) * shadow;
-        velocities[i * 3 + 1] = side * JET_SPEED * shadow * (0.7 + Math.random() * 0.6);
+        velocities[i * 3 + 1] = side * JET_SPEED * power * shadow * (0.7 + Math.random() * 0.6);
         velocities[i * 3 + 2] = (Math.random() - 0.5) * shadow;
-        scales[i] = (shadow / SHADOW_SIZE) * (0.5 + Math.random() * 0.7);
+        scales[i] = (shadow / SHADOW_SIZE) * wide * (0.5 + Math.random() * 0.7);
         lives[i] = 1;
         live = Math.min(live + 1, capacity);
       }
