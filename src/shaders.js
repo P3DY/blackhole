@@ -1,4 +1,4 @@
-import { BEAMING, EDDINGTON, EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MAX_WARPS, MERGER, REACH, TIDE, WARP } from './config.js';
+import { BEAMING, EDDINGTON, EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MAX_WARPS, MERGER, REACH, SPIN, TIDE, WARP } from './config.js';
 
 const glsl = (value) => value.toFixed(4);
 
@@ -220,6 +220,7 @@ export const lensFragmentShader = /* glsl */ `
   uniform sampler2D tDiffuse;
   uniform vec4 uLenses[MAX_LENSES]; // xy: center (uv) · z: shadow radius (fraction of screen height) · w: ring brightness
   uniform vec3 uTints[MAX_LENSES]; // photon ring color: whether it outweighs you
+  uniform vec3 uSpins[MAX_LENSES]; // xy: the way to the side turning toward the camera (unit, screen-height units) · z: spin as seen
   uniform int uLensCount;
   uniform float uAspect;
   uniform float uPixel; // one pixel, as a fraction of screen height
@@ -249,12 +250,21 @@ export const lensFragmentShader = /* glsl */ `
       float falloff = 1.0 - smoothstep(einstein * 6.0, einstein * 14.0, d);
       deflection -= delta / max(d, 1e-6) * (einstein * einstein / max(d, radius)) * falloff;
 
+      // Spin: the shadow is cut flat on the side turning toward the camera and shifted away from it, and the photon
+      // ring is brighter on that side. "shaped" is how far out of that shape this pixel is, as if from the middle of a
+      // round shadow, so a hole that doesn't spin is drawn as it always was. The deflection above stays round.
+      vec3 spin = uSpins[i];
+      vec2 p = delta / radius;
+      float cut = dot(p, spin.xy) - (1.0 - ${glsl(SPIN.flatten)} * spin.z);
+      float shaped = radius * (1.0 + max(length(p + spin.xy * ${glsl(SPIN.shift)} * spin.z) - 1.0, cut));
+      float beam = 1.0 + ${glsl(SPIN.beam)} * spin.z * dot(delta / max(d, 1e-6), spin.xy);
+
       float edge = max(radius * 0.03, uPixel);
-      float outside = smoothstep(radius - edge, radius + edge, d);
+      float outside = smoothstep(radius - edge, radius + edge, shaped);
       shadow *= outside;
 
-      float ring = (d - radius * 1.04) / (radius * 0.05 + uPixel);
-      glow += uTints[i] * lens.w * outside * (exp(-ring * ring) + 0.25 * exp(-(d - radius) / (radius * 0.6)));
+      float ring = (shaped - radius * 1.04) / (radius * 0.05 + uPixel);
+      glow += uTints[i] * lens.w * beam * outside * (exp(-ring * ring) + 0.25 * exp(-(shaped - radius) / (radius * 0.6)));
     }
 
     // Mergers' gravitational waves: a ring running outward from each, pushing the image out and pulling it in,

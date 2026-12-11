@@ -25,6 +25,7 @@ export function createPost({ renderer, scene, camera, drawSize }) {
         tDiffuse: { value: null },
         uLenses: { value: Array.from({ length: MAX_LENSES }, () => new THREE.Vector4()) },
         uTints: { value: Array.from({ length: MAX_LENSES }, () => new THREE.Color()) },
+        uSpins: { value: Array.from({ length: MAX_LENSES }, () => new THREE.Vector3()) },
         uLensCount: { value: 0 },
         uAspect: { value: 1 },
         uPixel: { value: 0.001 },
@@ -62,14 +63,18 @@ export function createPost({ renderer, scene, camera, drawSize }) {
 
   const lenses = lensPass.uniforms.uLenses.value;
   const tints = lensPass.uniforms.uTints.value;
+  const spins = lensPass.uniforms.uSpins.value;
   const projected = new THREE.Vector3();
+  const turning = new THREE.Vector3();
   const tanHalfFov = () => Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
   // The black holes this frame that are big enough on screen to bend light.
-  const candidates = Array.from({ length: MAX_HOLES }, () => ({ u: 0, v: 0, radius: 0, brightness: 0, tint: null }));
+  const candidates = Array.from({ length: MAX_HOLES }, () => ({ u: 0, v: 0, radius: 0, brightness: 0, tint: null, sx: 0, sy: 0, spin: 0 }));
   let candidateCount = 0;
 
-  // Notes a black hole for the lens pass, if it's big enough on screen to matter.
-  function addLens(position, shadow, brightness, tint) {
+  // Notes a black hole for the lens pass, if it's big enough on screen to matter. A spinning one also gets the way to
+  // the side of it turning toward the camera on screen, and its spin as seen from there: all of it edge-on, none from
+  // straight above, where a real one's shadow is round.
+  function addLens(position, shadow, brightness, tint, spin) {
     if (shadow <= 0) return;
 
     projected.copy(position).applyMatrix4(camera.matrixWorldInverse);
@@ -85,7 +90,27 @@ export function createPost({ renderer, scene, camera, drawSize }) {
     const margin = radius * EINSTEIN * 14; // where its deflection fades out
     if (u < -margin / camera.aspect || u > 1 + margin / camera.aspect || v < -margin || v > 1 + margin) return;
 
-    Object.assign(candidates[candidateCount++], { u, v, radius, brightness, tint });
+    let sx = 0;
+    let sy = 0;
+    let seen = 0;
+    const hx = camera.position.x - position.x;
+    const hz = camera.position.z - position.z;
+    const level = Math.hypot(hx, hz);
+    if (spin > 0 && level > 0) {
+      // Disks turn the way disk.js turns them, so the side moving toward the camera is (−hz, hx) from the middle.
+      turning.set(position.x - (hz / level) * shadow, position.y, position.z + (hx / level) * shadow);
+      turning.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+      sx = (turning.x - projected.x) * camera.aspect;
+      sy = turning.y - projected.y;
+      const length = Math.hypot(sx, sy);
+      if (length > 0) {
+        sx /= length;
+        sy /= length;
+        seen = spin * (level / Math.hypot(level, camera.position.y - position.y));
+      }
+    }
+
+    Object.assign(candidates[candidateCount++], { u, v, radius, brightness, tint, sx, sy, spin: seen });
   }
 
   // Hands the noted black holes to the lens pass: the biggest on screen, if there are more than it can draw.
@@ -94,8 +119,9 @@ export function createPost({ renderer, scene, camera, drawSize }) {
     if (candidateCount > lensCap) chosen = candidates.slice(0, candidateCount).sort((a, b) => b.radius - a.radius);
     const count = Math.min(candidateCount, lensCap);
     for (let i = 0; i < count; i++) {
-      const { u, v, radius, brightness, tint } = chosen[i];
+      const { u, v, radius, brightness, tint, sx, sy, spin } = chosen[i];
       tints[i].copy(tint);
+      spins[i].set(sx, sy, spin);
       lenses[i].set(u, v, radius, brightness);
     }
     lensPass.uniforms.uLensCount.value = count;
@@ -159,7 +185,8 @@ export function createPost({ renderer, scene, camera, drawSize }) {
     },
 
     // Writes this frame's lenses from `holes`, with the camera already placed: every black hole that isn't gone
-    // and is big enough on screen, its photon ring brightened by its appetite (`player`'s a little more). Then
+    // and is big enough on screen, its photon ring brightened by its appetite (`player`'s a little more), and its
+    // shadow and ring drawn lopsided by its spin. Then
     // the ripples, `delta` seconds of game time on.
     drawLenses(holes, player, delta) {
       candidateCount = 0;
@@ -168,7 +195,7 @@ export function createPost({ renderer, scene, camera, drawSize }) {
       for (const hole of holes) {
         if (hole.state === 'gone') continue;
         const brightness = hole.kind === 'core' ? 0.35 : (hole === player ? 0.5 : 0.4) + 2 * hole.appetite;
-        addLens(hole.position, hole.size, brightness, hole.tint);
+        addLens(hole.position, hole.size, brightness, hole.tint, hole.spin);
       }
       writeLenses();
       writeRipples(delta);
