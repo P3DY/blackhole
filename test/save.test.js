@@ -6,7 +6,7 @@ const checkpoint = () => ({
   fields: counts.map((count) => ({ eaten: new Uint8Array(Math.ceil(count / 8)), remaining: count, angle: 0 })),
   cosmos: new Map(),
   holes: [{ key: 'player' }],
-  disk: { count: 0, positions: new Float32Array(0) },
+  disk: { count: 0, positions: new Float32Array(0), winds: new Float32Array(0) },
   stats: { time: 0 },
   view: { x: 0, y: 1, z: 2 },
 });
@@ -43,6 +43,10 @@ describe('fits', () => {
     const saved = stored();
     saved.checkpoint.holes = [{ key: 'rival:x' }];
     expect(fits(saved, shape)).toBe(false);
+    // A disk from before the Eddington limit's winds.
+    const windless = stored();
+    delete windless.checkpoint.disk.winds;
+    expect(fits(windless, shape)).toBe(false);
   });
 });
 
@@ -51,10 +55,10 @@ describe('summarize', () => {
     ...checkpoint(),
     cosmos: new Map([['cell:7:2', { fields: [{ remaining: 5 }, null], core: { gone: false, mass: 3 }, rival: true }]]),
     holes: [
-      { key: 'rival:a', state: 'alive', mass: 2.123456789123, position: { x: 1, y: 0, z: -2 } },
-      { key: 'player', state: 'falling', mass: 1, position: { x: 0.5, y: 0, z: 0.25 } },
+      { key: 'rival:a', state: 'alive', mass: 2.123456789123, allowance: 0.01, position: { x: 1, y: 0, z: -2 } },
+      { key: 'player', state: 'falling', mass: 1, allowance: -0.002, position: { x: 0.5, y: 0, z: 0.25 } },
     ],
-    disk: { count: 2, positions: new Float32Array([1, 2, 3, 4, 5, 6]) },
+    disk: { count: 2, positions: new Float32Array([1, 2, 3, 4, 5, 6]), winds: new Float32Array([0, 1.5]) },
     visited: ['opening:1', 'opening:0'],
     won: false,
   });
@@ -76,5 +80,11 @@ describe('summarize', () => {
     const moved = full();
     moved.holes[0].position.x += 1e-3;
     expect(summarize(moved).holes).not.toEqual(summarize(full()).holes);
+    const fed = full();
+    fed.holes[1].allowance = 0.003;
+    expect(summarize(fed).holes).not.toEqual(summarize(full()).holes);
+    const settled = full();
+    settled.disk.winds[1] = 0;
+    expect(summarize(settled).disk).not.toEqual(summarize(full()).disk);
   });
 });

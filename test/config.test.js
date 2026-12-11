@@ -7,6 +7,8 @@ import {
   CAMERA_DISTANCE,
   CAMERA_FARTHEST,
   CORE_MASS,
+  EDDINGTON,
+  FULL_FEED,
   HAWKING,
   HUNT_PREY,
   HUNT_TIME,
@@ -69,6 +71,23 @@ describe('config', () => {
   it('lets you escape every hunt by boosting', () => {
     const slowest = Math.cbrt(1 / HUNT_PREY) * Math.exp(((HAWKING + BOOST_COST) * HUNT_TIME) / 3) * RIVAL_PACE.hunt;
     expect(slowest).toBeLessThan(BOOST);
+  });
+
+  it('keeps the Eddington limit above the drain, and paces a tier at it', () => {
+    // Feeding at the limit outgrows Hawking radiation even while boosting.
+    expect(FULL_FEED).toBeGreaterThan(HAWKING + BOOST_COST);
+    // The fastest a galaxy's worth of growth can go: about 38 s at the defaults. Under half a minute the limit
+    // hardly bites; over a minute, a tier drags.
+    const fastestTier = Math.log(TIER_GROWTH ** 3) / (FULL_FEED - HAWKING);
+    expect(fastestTier).toBeGreaterThan(30);
+    expect(fastestTier).toBeLessThan(60);
+    // Even the slowest, shortest gust of the wind carries matter out past your reach, where something else can take it.
+    const slowest = EDDINGTON.speed * (1 - EDDINGTON.spread);
+    const shortest = EDDINGTON.life * (1 - EDDINGTON.spread);
+    expect((slowest / EDDINGTON.drag) * (1 - Math.exp(-EDDINGTON.drag * shortest))).toBeGreaterThan(REACH);
+    // Matter back from the wind starts falling in slower than the disk, and eases into it.
+    expect(EDDINGTON.fall).toBeGreaterThan(0);
+    expect(EDDINGTON.fall).toBeLessThan(1);
   });
 
   it('fits slots in the disk pool and warps in the slots', () => {

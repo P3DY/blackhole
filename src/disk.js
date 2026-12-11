@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { DISK_CAPACITY, INFLOW, INFLOW_MIN, MAX_HOLES, ORBIT_SPEED, SETTLE } from './config.js';
+import { DISK_CAPACITY, EDDINGTON, INFLOW, INFLOW_MIN, MAX_HOLES, ORBIT_SPEED, REACH, SETTLE } from './config.js';
 
 // Captured matter around every black hole, simulated on the CPU in one pool. Each particle remembers the
 // slot of the black hole it orbits. Live particles are kept packed at the front of the buffers (an absorbed
 // one is swapped with the last), so only that stretch is drawn and uploaded.
+//
+// A black hole past its Eddington limit (its `allowance` spent, see EDDINGTON) blows what reaches its shadow back
+// out as a wind. A particle in the wind flies free of the disk for a while, in world space rather than carried
+// along with its black hole, and any other roaming black hole that reaches it takes it into its own disk.
 export function createDisk(material) {
   const capacity = DISK_CAPACITY;
   const positions = new Float32Array(capacity * 3);
@@ -12,18 +16,26 @@ export function createDisk(material) {
   const velocities = new Float32Array(capacity * 3);
   const masses = new Float32Array(capacity);
   const owners = new Uint8Array(capacity); // so at most 256 black hole slots; the shader reads it as aSlot
+  // Seconds a particle has left in the wind (above 0), or minus the seconds it has left settling back into a disk
+  // from the wind (below 0), or 0 in its disk. In the wind, its velocity is its own, in world space; in a disk, it's
+  // the drift from the flow that fades out.
+  const winds = new Float32Array(capacity);
 
   const geometry = new THREE.BufferGeometry();
   // Positions move every frame. Colors, scales and slots only change as particles come, go or change hands, so
-  // they're uploaded only then. Where each slot's black hole is, and its shadow, is a uniform array (uHoles),
-  // rather than repeated for every particle.
+  // they're uploaded only then, and the wind's clocks only while some of it blows (the shader draws a particle in
+  // the wind as a gust rather than as disk matter). Where each slot's black hole is, and its shadow, is a uniform
+  // array (uHoles), rather than repeated for every particle.
   const moving = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
+  const gusts = new THREE.BufferAttribute(winds, 1).setUsage(THREE.DynamicDrawUsage);
   const settled = [new THREE.BufferAttribute(colors, 3), new THREE.BufferAttribute(scales, 1), new THREE.BufferAttribute(owners, 1)];
   geometry.setAttribute('position', moving);
   geometry.setAttribute('aColor', settled[0].setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aScale', settled[1].setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aSlot', settled[2].setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('aWind', gusts);
   let changed = false; // whether colors, scales or slots have changed since they were last uploaded
+  let blew = false; // whether any particle was in the wind when they were last uploaded
   const holes = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4());
   if (material.uniforms) material.uniforms.uHoles = { value: holes };
   geometry.setDrawRange(0, 0);
@@ -31,7 +43,8 @@ export function createDisk(material) {
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false; // the bounding sphere would go stale every frame
 
-  const absorbed = { mass: new Float32Array(MAX_HOLES), count: new Int32Array(MAX_HOLES) };
+  // Per slot: the mass and count that crossed its shadow this frame, and the mass it blew out.
+  const absorbed = { mass: new Float32Array(MAX_HOLES), count: new Int32Array(MAX_HOLES), blown: new Float32Array(MAX_HOLES) };
 
   const disk = {
     points,
@@ -44,17 +57,7 @@ export function createDisk(material) {
       const i = disk.count++;
       const k = i * 3;
       position.toArray(positions, k);
-
-      const center = hole.position;
-      const shadow = Math.max(hole.size, 1e-4);
-      const rx = position.x - center.x;
-      const rz = position.z - center.z;
-      const r = Math.hypot(rx, rz) || 1e-6;
-      const orbit = ORBIT_SPEED * shadow * Math.sqrt(shadow / r); // ω·r
-      const inflow = INFLOW * r + INFLOW_MIN * shadow;
-      velocities[k] = vx - (hole.velocity.x + (rz / r) * orbit - (rx / r) * inflow);
-      velocities[k + 1] = 0;
-      velocities[k + 2] = vz - (hole.velocity.z - (rx / r) * orbit - (rz / r) * inflow);
+      join(i, hole, vx, vz, 0);
 
       colors[k] = sourceColors[colorOffset];
       colors[k + 1] = sourceColors[colorOffset + 1];
@@ -66,18 +69,23 @@ export function createDisk(material) {
     },
 
     // Moves every particle along a spiral around its black hole (carried along as that moves) and absorbs
-    // those that reach the shadow. `slots[i]` is the black hole in slot i. Returns the mass and count absorbed
-    // this frame, per slot.
-    update(delta, slots) {
+    // those that reach the shadow, while the black hole's `allowance` lasts (each takes its mass off it); past
+    // that, they're blown out as a wind. `slots[i]` is the black hole in slot i, and `eaters` the roaming black
+    // holes that can take matter from another's wind. Returns the mass and count absorbed this frame, and the
+    // mass blown out, per slot.
+    update(delta, slots, eaters = []) {
       const fade = Math.exp(-SETTLE * delta);
       const flatten = Math.exp(-3 * delta);
+      const slow = Math.exp(-EDDINGTON.drag * delta);
       absorbed.mass.fill(0);
       absorbed.count.fill(0);
+      absorbed.blown.fill(0);
       for (let slot = 0; slot < MAX_HOLES; slot++) {
         const hole = slots[slot];
         if (hole) holes[slot].set(hole.position.x, hole.position.y, hole.position.z, Math.max(hole.size, 1e-4));
       }
       let i = 0;
+      let blows = false;
 
       while (i < disk.count) {
         const hole = slots[owners[i]];
@@ -85,43 +93,71 @@ export function createDisk(material) {
         const shadow = Math.max(hole.size, 1e-4);
         const k = i * 3;
 
+        if (winds[i] > 0) {
+          blowing(i, k, delta, slow, hole, eaters);
+          blows = true;
+          i++;
+          continue;
+        }
+
         // Relative to where the black hole was last frame.
         const rx = positions[k] - center.x + hole.velocity.x * delta;
         const rz = positions[k + 2] - center.z + hole.velocity.z * delta;
         const r = Math.sqrt(rx * rx + rz * rz); // Math.hypot is several times slower in V8
 
         if (r < shadow) {
-          absorbed.mass[owners[i]] += masses[i];
-          absorbed.count[owners[i]]++;
-          remove(i);
+          if (hole.allowance > 0) {
+            hole.allowance -= masses[i];
+            absorbed.mass[owners[i]] += masses[i];
+            absorbed.count[owners[i]]++;
+            remove(i);
+            continue;
+          }
+          blowOut(i, k, rx, rz, r, hole, shadow);
+          absorbed.blown[owners[i]] += masses[i];
+          blows = true;
+          i++;
           continue;
+        }
+
+        // Back from the wind, it falls in slower at first, and its drift lasts longer (see settling()).
+        let ease = 1;
+        let drift = fade;
+        if (winds[i] < 0) {
+          winds[i] = Math.min(0, winds[i] + delta);
+          ease = settling(winds[i]);
+          drift = Math.exp(-SETTLE * ease * delta);
+          blows = true;
         }
 
         // Kepler-like orbit (faster further in) applied as an exact rotation, so tight orbits don't
         // drift outward the way stepping a velocity would, plus a steady inflow.
         const near = shadow / r;
-        const turn = ORBIT_SPEED * near * Math.sqrt(near) * delta;
+        const turn = ORBIT_SPEED * near * Math.sqrt(near) * swirlOf(ease) * delta;
         const cos = Math.cos(turn);
         const sin = Math.sin(turn);
-        const inward = Math.max(0, r - (INFLOW * r + INFLOW_MIN * shadow) * delta) / r;
+        const inward = Math.max(0, r - (INFLOW * r + INFLOW_MIN * shadow) * ease * delta) / r;
 
         positions[k] = center.x + (rx * cos + rz * sin) * inward + velocities[k] * delta;
         positions[k + 1] = center.y + (positions[k + 1] - center.y) * flatten + velocities[k + 1] * delta;
         positions[k + 2] = center.z + (-rx * sin + rz * cos) * inward + velocities[k + 2] * delta;
-        velocities[k] *= fade;
-        velocities[k + 1] *= fade;
-        velocities[k + 2] *= fade;
+        velocities[k] *= drift;
+        velocities[k + 1] *= drift;
+        velocities[k + 2] *= drift;
         i++;
       }
 
       geometry.setDrawRange(0, disk.count);
       if (disk.count > 0) {
-        for (const attribute of changed ? [moving, ...settled] : [moving]) {
+        // The wind's clocks once more after the last of it has settled, so none is left drawn as a gust.
+        const gusting = blows || blew || changed ? [gusts] : [];
+        for (const attribute of changed ? [moving, ...settled, ...gusting] : [moving, ...gusting]) {
           attribute.clearUpdateRanges();
           attribute.addUpdateRange(0, disk.count * attribute.itemSize);
           attribute.needsUpdate = true;
         }
         changed = false;
+        blew = blows;
       }
       return absorbed;
     },
@@ -153,6 +189,7 @@ export function createDisk(material) {
         scales: scales.slice(0, n),
         masses: masses.slice(0, n),
         owners: owners.slice(0, n),
+        winds: winds.slice(0, n),
       };
     },
 
@@ -165,6 +202,7 @@ export function createDisk(material) {
       scales.set(saved.scales);
       masses.set(saved.masses);
       owners.set(saved.owners);
+      winds.set(saved.winds);
       // Backwards, so the particle remove() swaps in has already been remapped.
       for (let i = disk.count - 1; i >= 0; i--) {
         const slot = remap[owners[i]];
@@ -176,6 +214,75 @@ export function createDisk(material) {
     },
   };
 
+  // How much of the disk's usual inflow a particle settling back from the wind falls at, with `clock` (≤ 0) seconds
+  // of settling left: EDDINGTON.fall at first, all of it once settled.
+  function settling(clock) {
+    return 1 - (1 - EDDINGTON.fall) * Math.min(1, -clock / EDDINGTON.settle);
+  }
+
+  // How much faster than the disk it turns, for that share of the inflow: 1 + EDDINGTON.swirl at first, 1 once settled.
+  function swirlOf(ease) {
+    return 1 + (EDDINGTON.swirl * (1 - ease)) / (1 - EDDINGTON.fall);
+  }
+
+  // Sets particle i's drift so it flows around `hole` from where it is, moving at (vx, vz) in world space, and its
+  // wind clock to `clock` (0 for a captured star, -EDDINGTON.settle for matter coming back from the wind).
+  function join(i, hole, vx, vz, clock) {
+    const k = i * 3;
+    const center = hole.position;
+    const shadow = Math.max(hole.size, 1e-4);
+    const rx = positions[k] - center.x;
+    const rz = positions[k + 2] - center.z;
+    const r = Math.hypot(rx, rz) || 1e-6;
+    const ease = settling(clock);
+    const orbit = ORBIT_SPEED * shadow * Math.sqrt(shadow / r) * swirlOf(ease); // ω·r
+    const inflow = (INFLOW * r + INFLOW_MIN * shadow) * ease;
+    velocities[k] = vx - (hole.velocity.x + (rz / r) * orbit - (rx / r) * inflow);
+    velocities[k + 1] = 0;
+    velocities[k + 2] = vz - (hole.velocity.z - (rx / r) * orbit - (rz / r) * inflow);
+    winds[i] = clock;
+  }
+
+  // Flings particle i, at (rx, rz) from `hole` and inside its shadow, back out from the shadow's edge: outward at
+  // about EDDINGTON.speed shadow radii per second, still turning the way the disk does, a little up or down, and
+  // carried along at the black hole's velocity.
+  function blowOut(i, k, rx, rz, r, hole, shadow) {
+    const ux = rx / (r || 1e-6);
+    const uz = rz / (r || 1e-6);
+    const out = EDDINGTON.speed * shadow * (1 + EDDINGTON.spread * (2 * Math.random() - 1));
+    const orbit = ORBIT_SPEED * shadow;
+    positions[k] = hole.position.x + ux * shadow;
+    positions[k + 2] = hole.position.z + uz * shadow;
+    velocities[k] = hole.velocity.x + ux * out + uz * orbit;
+    velocities[k + 1] = EDDINGTON.lift * out * (2 * Math.random() - 1);
+    velocities[k + 2] = hole.velocity.z + uz * out - ux * orbit;
+    winds[i] = EDDINGTON.life * (1 + EDDINGTON.spread * (2 * Math.random() - 1));
+  }
+
+  // A step of particle i's flight in the wind. Another roaming black hole that reaches it takes it; otherwise, once
+  // its time is up, it falls back into its own black hole's disk.
+  function blowing(i, k, delta, slow, hole, eaters) {
+    positions[k] += velocities[k] * delta;
+    positions[k + 1] += velocities[k + 1] * delta;
+    positions[k + 2] += velocities[k + 2] * delta;
+    velocities[k] *= slow;
+    velocities[k + 1] *= slow;
+    velocities[k + 2] *= slow;
+    for (const eater of eaters) {
+      if (eater === hole) continue;
+      const dx = positions[k] - eater.position.x;
+      const dz = positions[k + 2] - eater.position.z;
+      const reach = REACH * eater.size;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      owners[i] = eater.index;
+      changed = true;
+      join(i, eater, velocities[k], velocities[k + 2], -EDDINGTON.settle);
+      return;
+    }
+    winds[i] -= delta;
+    if (winds[i] <= 0) join(i, hole, velocities[k], velocities[k + 2], -EDDINGTON.settle);
+  }
+
   function remove(i) {
     const last = --disk.count;
     if (i === last) return;
@@ -186,6 +293,7 @@ export function createDisk(material) {
     scales[i] = scales[last];
     masses[i] = masses[last];
     owners[i] = owners[last];
+    winds[i] = winds[last];
   }
 
   return disk;

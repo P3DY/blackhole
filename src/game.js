@@ -10,6 +10,7 @@ import {
   CORE_NAMES,
   COSMOS,
   DRAG,
+  EDDINGTON,
   FULL_FEED,
   HAWKING,
   KEYS,
@@ -485,6 +486,8 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
         eater: null,
         feedRate: 0,
         appetite: 0,
+        allowance: 0,
+        outflow: 0,
         jetsDue: 0,
         boosting: false,
         flash: 0,
@@ -539,7 +542,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   }
 
   // What a hole's checkpoint keeps besides where it is and where it's heading. Its eater is kept by key.
-  const SAVED = ['mass', 'shadow', 'size', 'state', 'fallFrom', 'feedRate', 'appetite', 'edible', 'cuedAt'];
+  const SAVED = ['mass', 'shadow', 'size', 'state', 'fallFrom', 'feedRate', 'appetite', 'allowance', 'outflow', 'edible', 'cuedAt'];
 
   // Everything that changes as you play: which stars are left (the opening's flag by flag, the cells' as the
   // streamer's deltas, both one bit a star), every black hole, the disks and the stats, and the camera's angle and
@@ -969,6 +972,32 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     },
     // Your speed, in your shadow radii per second, to see a kick by.
     speed: () => Math.hypot(player.velocity.x, player.velocity.z) / player.shadow,
+    // How you're feeding against the Eddington limit: the feeding meter (appetite), how hard you're blowing matter out
+    // (outflow, both 0–1), your mass, and how many particles of yours are in the disk and in the wind.
+    feeding: () => {
+      const { owners, winds, count } = disk.save();
+      let disked = 0;
+      let blown = 0;
+      for (let i = 0; i < count; i++) if (owners[i] === player.index) winds[i] > 0 ? blown++ : disked++;
+      return { appetite: player.appetite, outflow: player.outflow, mass: player.mass, disk: disked, wind: blown };
+    },
+    // Puts you, standing still, `share` of the way out from the middle of the star field with the most stars left of
+    // those that suit your mass (from your tier to half a tier above it), on the side you're on. Which field, or null
+    // if there's none.
+    place: (share) => {
+      let richest = null;
+      const yours = massTier(player.mass);
+      for (const field of fields) {
+        if (field.remaining === 0 || field.fade === 0 || field.tier < yours || field.tier > yours + 0.5) continue;
+        if (!richest || field.remaining > richest.remaining) richest = field;
+      }
+      if (!richest) return null;
+      const from = new THREE.Vector3(player.position.x - richest.x, 0, player.position.z - richest.z);
+      if (from.lengthSq() === 0) from.set(1, 0, 0);
+      player.position.set(richest.x, 0, richest.z).addScaledVector(from.normalize(), share * richest.grid.radius);
+      player.velocity.set(0, 0, 0);
+      return { name: richest.name ?? null, tier: richest.tier, stars: richest.remaining, radius: richest.grid.radius / player.shadow };
+    },
   };
   // Every shader is compiled now, while the game loads. Otherwise the rings' would wait until the first one shows,
   // and on a phone compiling it stalls that frame, just as a black hole comes near. compile() includes hidden
@@ -1047,14 +1076,22 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
       capture.update(roamers);
       profiler?.mark('capture');
 
-      // Feeding: rivals keep only part of what they swallow.
-      const absorbed = disk.update(delta, slots);
+      // Feeding, up to the Eddington limit: each black hole can take in FULL_FEED of its mass a second, saving up
+      // EDDINGTON.store seconds of it, and blows out what reaches its shadow past that. Rivals keep only part of
+      // what they swallow.
+      for (const hole of holes) {
+        const limit = FULL_FEED * hole.mass;
+        hole.allowance = Math.min(hole.allowance + limit * delta, limit * EDDINGTON.store);
+      }
+      const absorbed = disk.update(delta, slots, capture.warpers);
       for (const hole of holes) {
         const mass = absorbed.mass[hole.index];
         hole.mass += mass * (hole.kind === 'rival' ? RIVAL_APPETITE : 1);
         hole.feedRate = damp(hole.feedRate, mass / Math.max(delta, 1e-4), 3, delta);
         const roaming = hole.state === 'alive' && hole.kind !== 'core';
         hole.appetite = roaming ? clamp(hole.feedRate / hole.mass / FULL_FEED, 0, 1) : 0;
+        const blown = delta > 0 ? absorbed.blown[hole.index] / delta / (FULL_FEED * hole.mass) : 0;
+        hole.outflow = roaming ? damp(hole.outflow, clamp(blown, 0, 1), 3, delta) : 0;
       }
       compass.digest(delta);
       if (player.state === 'alive') {
