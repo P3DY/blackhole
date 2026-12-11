@@ -51,6 +51,7 @@ Every disk is brighter and bluer on the side turning toward the camera, and dimm
 
 - **You keep 100%** of what you absorb. **Rivals keep 30%** (`RIVAL_APPETITE`), which is why you can outgrow them.
 - The **feeding meter** under your mass shows your current growth rate. Full means growing 4% per second (`FULL_FEED`). The rate also drives how bright your photon ring is and how strongly you fire **relativistic jets** from both poles.
+- **The Eddington limit.** A full meter is also as fast as any black hole can feed. Each one may take in 4% of its mass a second, and saves up half a second of that while it feeds slower (`EDDINGTON.store`), so a lone gulp isn't cut short. Matter reaching your shadow past that is blown back out as a **wind**: pale gusts flung outward from the shadow's edge, about 14 shadow radii a second, slowing over 2.5 s, out to about 11 shadow radii, past your reach. You hear it as a hiss over the feeding sound. Any other black hole the wind reaches takes it into its own disk, rivals included; whatever's left falls back into yours and arrives later. So diving into a bulge stops paying more than feeding steadily along a galaxy's rim: either way you grow no faster than the limit, and gorging hands the excess to whoever's near. Rivals have the same limit, by their own mass. Real black holes have one too: past a point, the light from the infalling gas pushes the rest away.
 - **You're always shrinking.** Hawking radiation costs you 0.3% of your mass per second (`HAWKING`), and boosting burns another 1.5% per second (`BOOST_COST`) while you push. Both scale with your mass, so stop eating for long and lighter rivals and cores start to outweigh you. Rivals and cores don't radiate.
 - If more than 1,500 stars are within reach in one frame, the rest are captured over the next few frames, nearest first.
 
@@ -246,7 +247,7 @@ Two fingers always orbit and zoom the camera. What one finger does is a choice i
 Sound also carries information, so the screen can stay quiet:
 
 - **Wind** gets brighter the faster you drift, and a low **rumble** gets heavier as you grow.
-- **Feeding** sounds like a swirl over a sound you pick in the settings: tuned breath (the default), a drone, rain, a circling whoosh, gulps, or the original crackle. Each star crossing your shadow also plays a soft low hum.
+- **Feeding** sounds like a swirl over a sound you pick in the settings: tuned breath (the default), a drone, rain, a circling whoosh, gulps, or the original crackle. Each star crossing your shadow also plays a soft low hum. Past the Eddington limit, the wind blowing out of your disk hisses over it, louder the more you're blowing out.
 - **Danger:** as you near something heavier, a low growl rises and throbs faster, and the music backs off. It tracks the same `danger` value as the red vignette.
 - **Changing sides:** when a black hole near you becomes prey, two hummed notes rise a fourth. When it comes to outweigh you, they fall a tritone.
 - **Swallowing** a core or rival: a rush as it starts to fall in, then a deep thud, the merger's chirp and a rising chord.

@@ -139,11 +139,12 @@ Status: Done
 
 ### M13 · The Eddington limit
 
-Status: Todo
+Status: Done
 
-[The Eddington limit](roadmap.md#physics-that-plays): feeding past a cap blows the excess out as a wind.
+[The Eddington limit](gameplay.md#feeding): feeding past a cap blows the excess out as a wind.
 
 - **Your call:** whether the cap is what the feeding meter's "full" already means (`FULL_FEED`), or set apart from it.
+  Decided: the cap is `FULL_FEED`. A full meter is the limit.
 - **Done when:** past the cap, disk matter is flung outward instead of crossing your shadow, and nearby holes can eat it; the hiss is in the feeding sound; the balance tests still hold and tuning.md says how the cap paces each tier.
 - **Play:** dive straight into a galaxy's bulge at tier 3, then feed along its rim, and compare how fast you grow.
 
