@@ -94,7 +94,7 @@ export const diskVertexShader = /* glsl */ `
   attribute vec3 aColor;
   attribute float aScale;
   attribute float aSlot; // the slot of the black hole this particle orbits
-  attribute float aWind; // seconds it has left in the Eddington wind, or 0 in the disk
+  attribute float aWind; // seconds it has left in the Eddington wind, minus those left settling back from it, or 0
 
   varying vec3 vColor;
 
@@ -124,9 +124,11 @@ export const diskVertexShader = /* glsl */ `
     gl_PointSize = max(size, 1.0);
     vec3 color = mix(aColor, hot, heat) * (0.8 + 1.4 * heat) * beaming;
 
-    // Blown out past the Eddington limit, it's a pale gust instead, fading as it slows and spreads.
-    float gust = clamp(aWind / ${glsl(EDDINGTON.life)}, 0.0, 1.0);
-    if (aWind > 0.0) color = mix(aColor, vec3(0.72, 0.84, 1.0), 0.65) * (0.35 + 0.75 * gust);
+    // Blown out past the Eddington limit, it's a pale gust instead, fading as it slows and spreads. Settling back
+    // into the disk, it turns back from that faded gust into disk matter.
+    vec3 pale = mix(aColor, vec3(0.72, 0.84, 1.0), 0.65);
+    if (aWind > 0.0) color = pale * (0.35 + 0.75 * clamp(aWind / ${glsl(EDDINGTON.life)}, 0.0, 1.0));
+    else if (aWind < 0.0) color = mix(color, pale * 0.35, sqrt(clamp(-aWind / ${glsl(EDDINGTON.settle)}, 0.0, 1.0)));
     vColor = color * min(size, 1.0);
   }
 `;

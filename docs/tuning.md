@@ -132,7 +132,7 @@ If you raise `RIVAL_PACE.hunt`, `HUNT_TIME`, `HAWKING` or `BOOST_COST`, or lower
 | `INFLOW`, `INFLOW_MIN` | 0.35, 0.4 | Inward drift per unit of radius, plus a minimum in S/s. Higher values feed you faster. Lower values give longer-lived, prettier disks with more delay before the mass lands. |
 | `SETTLE` | 4 | How quickly a captured star's own velocity blends into the orbit. |
 | `FULL_FEED` | 0.04 | The growth rate (mass per second, as a share of your mass) that counts as feeding flat out. It sets the meter, the photon ring glow and the jets, and it's the Eddington limit: no black hole takes in more than this. |
-| `EDDINGTON` | store 0.5 · speed 14 · spread 0.4 · lift 0.15 · drag 1.2 · life 2.5 | The Eddington wind. `store`: seconds of feeding at the limit a hole saves up while it feeds slower. The rest: how matter past the limit is blown out, in shadow radii per second (`speed`, ± `spread` of it, `lift` of it up or down), slowed by `drag` (1/s) for `life` seconds before it falls back into the disk. |
+| `EDDINGTON` | store 0.5 · speed 14 · spread 0.4 · lift 0.15 · drag 1.2 · life 2.5 · fall 0.15 · swirl 3 · settle 3 | The Eddington wind. `store`: seconds of feeding at the limit a hole saves up while it feeds slower. Then how matter past the limit is blown out, in shadow radii per second (`speed`, ± `spread` of it, `lift` of it up or down), slowed by `drag` (1/s) for `life` seconds (± `spread`). And how it comes back: falling in at `fall` of the disk's inflow and turning 1 + `swirl` times as fast as the disk there, easing into the disk's own flow over `settle` seconds. |
 | `JET_SPEED`, `JET_LIFE` | 12 S/s, 0.8 s | Jet length is about speed × life. |
 | `WARP` | outer 2.2 · shrink 0.25 · twist 0.5 · flatten 0.5 | How stars near a roaming hole are drawn. The shader and `warpToward()` both read these, so they stay in sync. |
 | `STAR_SIZE` | 14 | Base point size, multiplied by the pixel ratio. |
@@ -156,6 +156,7 @@ boosting all the while: ln(TIER_GROWTH³) / (FULL_FEED − HAWKING − BOOST_COS
 - **Rivals** have the same limit and keep `RIVAL_APPETITE` of it, so they grow at most 1.2% a second, 1.6× over a `FEED_TIME` (40 s) stint. They feed circling a galaxy's outskirts at `RIVAL_PACE.feed`, so they rarely reach it, and `FEED_TIME` is unchanged.
 - **The disk pool** holds the backlog: matter in the wind and on its way back stays in the pool longer, so a gorging hole holds more particles than it used to. That's well inside `DISK_CAPACITY`, but if the pool fills, capture waits for room.
 - **The wind's reach** (`speed`, `drag`, `life`) decides who can take it. Shorten it below `REACH` and it falls back inside your own reach, where nothing else gets to it.
+- **The way back** (`fall`, `swirl`, `settle`) is only looks, and the mass gets in a little later the slower it is. The disk's inflow grows with radius while its turn falls as r^−1.5, so matter dropped into the plain flow at 11 shadow radii falls nearly straight in, and the whole wind shrank back as one blob. Falling at 15% and turning 4× as fast makes it spiral in instead. Its `life` is spread too, so a burst of wind doesn't all turn back at once.
 
 Bloom is set where `UnrealBloomPass` is created in `post.js`: strength 0.75, radius 0.4, threshold 0.55.
 

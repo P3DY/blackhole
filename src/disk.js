@@ -16,8 +16,9 @@ export function createDisk(material) {
   const velocities = new Float32Array(capacity * 3);
   const masses = new Float32Array(capacity);
   const owners = new Uint8Array(capacity); // so at most 256 black hole slots; the shader reads it as aSlot
-  // Seconds a particle has left in the wind, or 0 in its disk. In the wind, its velocity is its own, in world space;
-  // in a disk, it's the drift from the flow that fades out.
+  // Seconds a particle has left in the wind (above 0), or minus the seconds it has left settling back into a disk
+  // from the wind (below 0), or 0 in its disk. In the wind, its velocity is its own, in world space; in a disk, it's
+  // the drift from the flow that fades out.
   const winds = new Float32Array(capacity);
 
   const geometry = new THREE.BufferGeometry();
@@ -56,7 +57,7 @@ export function createDisk(material) {
       const i = disk.count++;
       const k = i * 3;
       position.toArray(positions, k);
-      join(i, hole, vx, vz);
+      join(i, hole, vx, vz, 0);
 
       colors[k] = sourceColors[colorOffset];
       colors[k + 1] = sourceColors[colorOffset + 1];
@@ -119,20 +120,30 @@ export function createDisk(material) {
           continue;
         }
 
+        // Back from the wind, it falls in slower at first, and its drift lasts longer (see settling()).
+        let ease = 1;
+        let drift = fade;
+        if (winds[i] < 0) {
+          winds[i] = Math.min(0, winds[i] + delta);
+          ease = settling(winds[i]);
+          drift = Math.exp(-SETTLE * ease * delta);
+          blows = true;
+        }
+
         // Kepler-like orbit (faster further in) applied as an exact rotation, so tight orbits don't
         // drift outward the way stepping a velocity would, plus a steady inflow.
         const near = shadow / r;
-        const turn = ORBIT_SPEED * near * Math.sqrt(near) * delta;
+        const turn = ORBIT_SPEED * near * Math.sqrt(near) * swirlOf(ease) * delta;
         const cos = Math.cos(turn);
         const sin = Math.sin(turn);
-        const inward = Math.max(0, r - (INFLOW * r + INFLOW_MIN * shadow) * delta) / r;
+        const inward = Math.max(0, r - (INFLOW * r + INFLOW_MIN * shadow) * ease * delta) / r;
 
         positions[k] = center.x + (rx * cos + rz * sin) * inward + velocities[k] * delta;
         positions[k + 1] = center.y + (positions[k + 1] - center.y) * flatten + velocities[k + 1] * delta;
         positions[k + 2] = center.z + (-rx * sin + rz * cos) * inward + velocities[k + 2] * delta;
-        velocities[k] *= fade;
-        velocities[k + 1] *= fade;
-        velocities[k + 2] *= fade;
+        velocities[k] *= drift;
+        velocities[k + 1] *= drift;
+        velocities[k + 2] *= drift;
         i++;
       }
 
@@ -203,20 +214,33 @@ export function createDisk(material) {
     },
   };
 
-  // Sets particle i's drift so it flows around `hole` from where it is, moving at (vx, vz) in world space.
-  function join(i, hole, vx, vz) {
+  // How much of the disk's usual inflow a particle settling back from the wind falls at, with `clock` (≤ 0) seconds
+  // of settling left: EDDINGTON.fall at first, all of it once settled.
+  function settling(clock) {
+    return 1 - (1 - EDDINGTON.fall) * Math.min(1, -clock / EDDINGTON.settle);
+  }
+
+  // How much faster than the disk it turns, for that share of the inflow: 1 + EDDINGTON.swirl at first, 1 once settled.
+  function swirlOf(ease) {
+    return 1 + (EDDINGTON.swirl * (1 - ease)) / (1 - EDDINGTON.fall);
+  }
+
+  // Sets particle i's drift so it flows around `hole` from where it is, moving at (vx, vz) in world space, and its
+  // wind clock to `clock` (0 for a captured star, -EDDINGTON.settle for matter coming back from the wind).
+  function join(i, hole, vx, vz, clock) {
     const k = i * 3;
     const center = hole.position;
     const shadow = Math.max(hole.size, 1e-4);
     const rx = positions[k] - center.x;
     const rz = positions[k + 2] - center.z;
     const r = Math.hypot(rx, rz) || 1e-6;
-    const orbit = ORBIT_SPEED * shadow * Math.sqrt(shadow / r); // ω·r
-    const inflow = INFLOW * r + INFLOW_MIN * shadow;
+    const ease = settling(clock);
+    const orbit = ORBIT_SPEED * shadow * Math.sqrt(shadow / r) * swirlOf(ease); // ω·r
+    const inflow = (INFLOW * r + INFLOW_MIN * shadow) * ease;
     velocities[k] = vx - (hole.velocity.x + (rz / r) * orbit - (rx / r) * inflow);
     velocities[k + 1] = 0;
     velocities[k + 2] = vz - (hole.velocity.z - (rx / r) * orbit - (rz / r) * inflow);
-    winds[i] = 0;
+    winds[i] = clock;
   }
 
   // Flings particle i, at (rx, rz) from `hole` and inside its shadow, back out from the shadow's edge: outward at
@@ -232,7 +256,7 @@ export function createDisk(material) {
     velocities[k] = hole.velocity.x + ux * out + uz * orbit;
     velocities[k + 1] = EDDINGTON.lift * out * (2 * Math.random() - 1);
     velocities[k + 2] = hole.velocity.z + uz * out - ux * orbit;
-    winds[i] = EDDINGTON.life;
+    winds[i] = EDDINGTON.life * (1 + EDDINGTON.spread * (2 * Math.random() - 1));
   }
 
   // A step of particle i's flight in the wind. Another roaming black hole that reaches it takes it; otherwise, once
@@ -252,11 +276,11 @@ export function createDisk(material) {
       if (dx * dx + dz * dz > reach * reach) continue;
       owners[i] = eater.index;
       changed = true;
-      join(i, eater, velocities[k], velocities[k + 2]);
+      join(i, eater, velocities[k], velocities[k + 2], -EDDINGTON.settle);
       return;
     }
     winds[i] -= delta;
-    if (winds[i] <= 0) join(i, hole, velocities[k], velocities[k + 2]);
+    if (winds[i] <= 0) join(i, hole, velocities[k], velocities[k + 2], -EDDINGTON.settle);
   }
 
   function remove(i) {

@@ -81,9 +81,13 @@ describe('config', () => {
     const fastestTier = Math.log(TIER_GROWTH ** 3) / (FULL_FEED - HAWKING);
     expect(fastestTier).toBeGreaterThan(30);
     expect(fastestTier).toBeLessThan(60);
-    // Even the slowest gust of the wind carries matter out past your reach, where something else can take it.
+    // Even the slowest, shortest gust of the wind carries matter out past your reach, where something else can take it.
     const slowest = EDDINGTON.speed * (1 - EDDINGTON.spread);
-    expect((slowest / EDDINGTON.drag) * (1 - Math.exp(-EDDINGTON.drag * EDDINGTON.life))).toBeGreaterThan(REACH);
+    const shortest = EDDINGTON.life * (1 - EDDINGTON.spread);
+    expect((slowest / EDDINGTON.drag) * (1 - Math.exp(-EDDINGTON.drag * shortest))).toBeGreaterThan(REACH);
+    // Matter back from the wind starts falling in slower than the disk, and eases into it.
+    expect(EDDINGTON.fall).toBeGreaterThan(0);
+    expect(EDDINGTON.fall).toBeLessThan(1);
   });
 
   it('fits slots in the disk pool and warps in the slots', () => {

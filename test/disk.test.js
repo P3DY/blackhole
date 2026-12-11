@@ -73,7 +73,10 @@ describe('disk', () => {
     for (let t = 0; t < 1; t += 0.016) expect(disk.update(0.016, slots).count[0]).toBe(0);
     for (let i = 0; i < 2; i++) expect(distance(disk, i, a.position)).toBeGreaterThan(3 * a.size);
 
-    // Once its time is up, it falls back in.
+    // Once its time is up, it settles back into the disk, falling slowly at first, and is absorbed.
+    for (let t = 1; t < EDDINGTON.life * (1 + EDDINGTON.spread); t += 0.016) disk.update(0.016, slots);
+    expect(disk.count).toBe(2);
+    expect(Array.from(disk.save().winds).every((clock) => clock < 0)).toBe(true);
     let back = 0;
     for (let t = 0; t < EDDINGTON.life + 20; t += 0.016) back += disk.update(0.016, slots).count[0];
     expect(back).toBe(2);
