@@ -25,8 +25,10 @@ import {
   STREAM,
   TIER_GROWTH,
   arrivalMass,
+  hillsMass,
   radiusOf,
   shadowOf,
+  tidalRadius,
 } from '../src/config.js';
 
 // The balance rules and capacity limits CLAUDE.md and docs/tuning.md state.
@@ -88,6 +90,19 @@ describe('config', () => {
     // Matter back from the wind starts falling in slower than the disk, and eases into it.
     expect(EDDINGTON.fall).toBeGreaterThan(0);
     expect(EDDINGTON.fall).toBeLessThan(1);
+  });
+
+  // Tidal disruption (TIDE): stars stop flaring around the Milky Way's tier, a little past the Whirlpool's, and in
+  // the first galaxies they're torn apart as soon as they're caught.
+  it('stops tearing stars apart around the Milky Way’s tier, later the faster a hole spins', () => {
+    expect(hillsMass()).toBeGreaterThan(arrivalMass(radiusOf(3)));
+    expect(hillsMass()).toBeLessThan(arrivalMass(radiusOf(3.4)));
+    expect(tidalRadius(hillsMass())).toBeCloseTo(1);
+    expect(tidalRadius(arrivalMass(radiusOf(1)))).toBeGreaterThan(REACH);
+    expect(tidalRadius(arrivalMass(radiusOf(5)))).toBeLessThan(1);
+    expect(hillsMass(0.5)).toBeGreaterThan(hillsMass(0));
+    expect(hillsMass(1)).toBeGreaterThan(hillsMass(0.5));
+    expect(tidalRadius(arrivalMass(radiusOf(4)), 1)).toBeGreaterThan(1);
   });
 
   it('fits slots in the disk pool and warps in the slots', () => {

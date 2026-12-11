@@ -29,6 +29,7 @@ import {
   START_MASS,
   STREAM,
   THRUST,
+  TIDE,
   TIER_GROWTH,
   TINTS,
   UNIVERSE_MASS,
@@ -40,8 +41,9 @@ import {
   mergerStrength,
   radiusOf,
   shadowOf,
+  tidalRadius,
 } from './config.js';
-import { diskVertexShader, fieldVertexShader, jetVertexShader, ringFragmentShader, ringVertexShader, starFragmentShader } from './shaders.js';
+import { diskFragmentShader, diskVertexShader, fieldVertexShader, jetVertexShader, ringFragmentShader, ringVertexShader, starFragmentShader } from './shaders.js';
 import { buildOpening, fieldsOf } from './fields.js';
 import { bandOf, cellAt } from './cosmos.js';
 import { createStreamer, pack, unpack } from './stream.js';
@@ -94,10 +96,10 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const drawSize = renderer.getSize(new THREE.Vector2());
   let pixelRatio = renderer.getPixelRatio();
 
-  const particleMaterial = (vertexShader, uniforms) =>
+  const particleMaterial = (vertexShader, uniforms, fragmentShader = starFragmentShader) =>
     new THREE.ShaderMaterial({
       vertexShader,
-      fragmentShader: starFragmentShader,
+      fragmentShader,
       uniforms: { uSize: { value: STAR_SIZE * pixelRatio }, ...uniforms },
       transparent: true,
       blending: THREE.AdditiveBlending,
@@ -128,7 +130,9 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
   const fields = [...openingFields];
   for (const field of fields) scene.add(field.points);
 
-  const disk = createDisk(particleMaterial(diskVertexShader));
+  // Streams of stars torn apart by the tide are drawn across the screen, so the disk needs to know its size in pixels.
+  const streams = () => ({ uScreen: { value: drawSize.clone().multiplyScalar(pixelRatio) }, uMost: { value: TIDE.most * pixelRatio } });
+  const disk = createDisk(particleMaterial(diskVertexShader, streams(), diskFragmentShader));
   scene.add(disk.points);
 
   const jets = createJets(particleMaterial(jetVertexShader));
@@ -318,6 +322,7 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     post.fit(ratio);
     fieldUniforms.uSize.value = STAR_SIZE * ratio;
     disk.points.material.uniforms.uSize.value = STAR_SIZE * ratio;
+    Object.assign(disk.points.material.uniforms, streams());
     jets.points.material.uniforms.uSize.value = STAR_SIZE * ratio;
     for (const ring of [reachRing, targetRing, ...rings]) if (ring) ring.material.uniforms.uWidth.value = RINGS.width * ratio;
   }
@@ -973,13 +978,21 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     // Your speed, in your shadow radii per second, to see a kick by.
     speed: () => Math.hypot(player.velocity.x, player.velocity.z) / player.shadow,
     // How you're feeding against the Eddington limit: the feeding meter (appetite), how hard you're blowing matter out
-    // (outflow, both 0–1), your mass, and how many particles of yours are in the disk and in the wind.
+    // (outflow, both 0–1), your mass, how many particles of yours are in the disk and in the wind, how many of them
+    // have been torn apart by your tide, and how far out it tears stars, in your shadow radii.
     feeding: () => {
-      const { owners, winds, count } = disk.save();
+      const { owners, winds, tides, count } = disk.save();
       let disked = 0;
       let blown = 0;
-      for (let i = 0; i < count; i++) if (owners[i] === player.index) winds[i] > 0 ? blown++ : disked++;
-      return { appetite: player.appetite, outflow: player.outflow, mass: player.mass, disk: disked, wind: blown };
+      let torn = 0;
+      for (let i = 0; i < count; i++) {
+        if (owners[i] !== player.index) continue;
+        if (winds[i] > 0) blown++;
+        else disked++;
+        if (tides[i] >= 0) torn++;
+      }
+      const tide = tidalRadius(player.mass);
+      return { appetite: player.appetite, outflow: player.outflow, mass: player.mass, disk: disked, wind: blown, torn, tide };
     },
     // Puts you, standing still, `share` of the way out from the middle of the star field with the most stars left of
     // those that suit your mass (from your tier to half a tier above it), on the side you're on. Which field, or null

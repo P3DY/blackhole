@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DISK_CAPACITY, EDDINGTON, INFLOW, INFLOW_MIN, MAX_HOLES, ORBIT_SPEED, REACH, SETTLE } from './config.js';
+import { DISK_CAPACITY, EDDINGTON, INFLOW, INFLOW_MIN, MAX_HOLES, ORBIT_SPEED, REACH, SETTLE, tidalRadius } from './config.js';
 
 // Captured matter around every black hole, simulated on the CPU in one pool. Each particle remembers the
 // slot of the black hole it orbits. Live particles are kept packed at the front of the buffers (an absorbed
@@ -8,6 +8,10 @@ import { DISK_CAPACITY, EDDINGTON, INFLOW, INFLOW_MIN, MAX_HOLES, ORBIT_SPEED, R
 // A black hole past its Eddington limit (its `allowance` spent, see EDDINGTON) blows what reaches its shadow back
 // out as a wind. A particle in the wind flies free of the disk for a while, in world space rather than carried
 // along with its black hole, and any other roaming black hole that reaches it takes it into its own disk.
+//
+// A captured star is whole until it comes within its black hole's tidal radius (see TIDE), where it's torn apart:
+// from then on the shader draws it flaring, then stretched into a stream along its orbit. A black hole above the
+// Hills mass has its tidal radius inside its shadow, so its stars go out whole.
 export function createDisk(material) {
   const capacity = DISK_CAPACITY;
   const positions = new Float32Array(capacity * 3);
@@ -20,6 +24,12 @@ export function createDisk(material) {
   // from the wind (below 0), or 0 in its disk. In the wind, its velocity is its own, in world space; in a disk, it's
   // the drift from the flow that fades out.
   const winds = new Float32Array(capacity);
+  // The disk's clock (game seconds) when each particle was torn apart by its black hole's tide, or -1 while it's whole.
+  const tides = new Float32Array(capacity);
+  let time = 0;
+  // How each particle moved relative to its black hole in its last step (x, z, per second), so the shader can draw a
+  // torn star's stream along the way it's really going: matter falling back from the wind isn't orbiting yet.
+  const motions = new Float32Array(capacity * 2);
 
   const geometry = new THREE.BufferGeometry();
   // Positions move every frame. Colors, scales and slots only change as particles come, go or change hands, so
@@ -28,16 +38,25 @@ export function createDisk(material) {
   // array (uHoles), rather than repeated for every particle.
   const moving = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
   const gusts = new THREE.BufferAttribute(winds, 1).setUsage(THREE.DynamicDrawUsage);
+  const torn = new THREE.BufferAttribute(tides, 1).setUsage(THREE.DynamicDrawUsage);
+  const heading = new THREE.BufferAttribute(motions, 2).setUsage(THREE.DynamicDrawUsage);
   const settled = [new THREE.BufferAttribute(colors, 3), new THREE.BufferAttribute(scales, 1), new THREE.BufferAttribute(owners, 1)];
   geometry.setAttribute('position', moving);
   geometry.setAttribute('aColor', settled[0].setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aScale', settled[1].setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aSlot', settled[2].setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aWind', gusts);
+  geometry.setAttribute('aTorn', torn);
+  geometry.setAttribute('aMotion', heading);
   let changed = false; // whether colors, scales or slots have changed since they were last uploaded
+  let tore = false; // whether any star has been torn apart since then
   let blew = false; // whether any particle was in the wind when they were last uploaded
   const holes = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4());
-  if (material.uniforms) material.uniforms.uHoles = { value: holes };
+  const tidal = new Float32Array(MAX_HOLES); // per slot: its tidal radius in world units, this frame
+  if (material.uniforms) {
+    material.uniforms.uHoles = { value: holes };
+    material.uniforms.uTime = { value: 0 };
+  }
   geometry.setDrawRange(0, 0);
 
   const points = new THREE.Points(geometry, material);
@@ -65,14 +84,17 @@ export function createDisk(material) {
       scales[i] = scale;
       masses[i] = mass;
       owners[i] = hole.index;
+      tides[i] = -1; // the next update() tears it apart if it's already within the tidal radius
+      motions[i * 2] = 0;
+      motions[i * 2 + 1] = 0;
       changed = true;
     },
 
     // Moves every particle along a spiral around its black hole (carried along as that moves) and absorbs
     // those that reach the shadow, while the black hole's `allowance` lasts (each takes its mass off it); past
-    // that, they're blown out as a wind. `slots[i]` is the black hole in slot i, and `eaters` the roaming black
-    // holes that can take matter from another's wind. Returns the mass and count absorbed this frame, and the
-    // mass blown out, per slot.
+    // that, they're blown out as a wind. Whole stars inside their black hole's tidal radius are torn apart.
+    // `slots[i]` is the black hole in slot i, and `eaters` the roaming black holes that can take matter from
+    // another's wind. Returns the mass and count absorbed this frame, and the mass blown out, per slot.
     update(delta, slots, eaters = []) {
       const fade = Math.exp(-SETTLE * delta);
       const flatten = Math.exp(-3 * delta);
@@ -80,12 +102,17 @@ export function createDisk(material) {
       absorbed.mass.fill(0);
       absorbed.count.fill(0);
       absorbed.blown.fill(0);
+      time += delta;
+      if (material.uniforms) material.uniforms.uTime.value = time;
       for (let slot = 0; slot < MAX_HOLES; slot++) {
         const hole = slots[slot];
-        if (hole) holes[slot].set(hole.position.x, hole.position.y, hole.position.z, Math.max(hole.size, 1e-4));
+        if (!hole) continue;
+        holes[slot].set(hole.position.x, hole.position.y, hole.position.z, Math.max(hole.size, 1e-4));
+        tidal[slot] = hole.mass > 0 ? tidalRadius(hole.mass) * hole.size : 0;
       }
       let i = 0;
       let blows = false;
+      let streams = false; // whether any torn star is in a disk, so its motion is worth uploading
 
       while (i < disk.count) {
         const hole = slots[owners[i]];
@@ -104,6 +131,12 @@ export function createDisk(material) {
         const rx = positions[k] - center.x + hole.velocity.x * delta;
         const rz = positions[k + 2] - center.z + hole.velocity.z * delta;
         const r = Math.sqrt(rx * rx + rz * rz); // Math.hypot is several times slower in V8
+
+        if (tides[i] < 0 && r < tidal[owners[i]]) {
+          tides[i] = time;
+          tore = true;
+        }
+        if (tides[i] >= 0) streams = true;
 
         if (r < shadow) {
           if (hole.allowance > 0) {
@@ -144,19 +177,29 @@ export function createDisk(material) {
         velocities[k] *= drift;
         velocities[k + 1] *= drift;
         velocities[k + 2] *= drift;
+        // Relative to the black hole: from (rx, rz), where it was from where the black hole was, to where it is now.
+        if (delta > 0) {
+          motions[i * 2] = (positions[k] - center.x - rx) / delta;
+          motions[i * 2 + 1] = (positions[k + 2] - center.z - rz) / delta;
+        }
         i++;
       }
 
       geometry.setDrawRange(0, disk.count);
       if (disk.count > 0) {
         // The wind's clocks once more after the last of it has settled, so none is left drawn as a gust.
-        const gusting = blows || blew || changed ? [gusts] : [];
-        for (const attribute of changed ? [moving, ...settled, ...gusting] : [moving, ...gusting]) {
+        const uploads = [moving];
+        if (changed) uploads.push(...settled);
+        if (blows || blew || changed) uploads.push(gusts);
+        if (tore || changed) uploads.push(torn);
+        if (streams || changed) uploads.push(heading);
+        for (const attribute of uploads) {
           attribute.clearUpdateRanges();
           attribute.addUpdateRange(0, disk.count * attribute.itemSize);
           attribute.needsUpdate = true;
         }
         changed = false;
+        tore = false;
         blew = blows;
       }
       return absorbed;
@@ -178,10 +221,12 @@ export function createDisk(material) {
       geometry.setDrawRange(0, 0);
     },
 
-    // A copy of every live particle, for a checkpoint. load() puts them back; the next update() uploads them.
+    // A copy of every live particle, and the clock their tides are timed by, for a checkpoint. load() puts them
+    // back; the next update() uploads them.
     save() {
       const n = disk.count;
       return {
+        clock: time,
         count: n,
         positions: positions.slice(0, n * 3),
         velocities: velocities.slice(0, n * 3),
@@ -190,6 +235,7 @@ export function createDisk(material) {
         masses: masses.slice(0, n),
         owners: owners.slice(0, n),
         winds: winds.slice(0, n),
+        tides: tides.slice(0, n),
       };
     },
 
@@ -203,6 +249,8 @@ export function createDisk(material) {
       masses.set(saved.masses);
       owners.set(saved.owners);
       winds.set(saved.winds);
+      tides.set(saved.tides);
+      time = saved.clock;
       // Backwards, so the particle remove() swaps in has already been remapped.
       for (let i = disk.count - 1; i >= 0; i--) {
         const slot = remap[owners[i]];
@@ -291,9 +339,12 @@ export function createDisk(material) {
     velocities.copyWithin(i * 3, last * 3, last * 3 + 3);
     colors.copyWithin(i * 3, last * 3, last * 3 + 3);
     scales[i] = scales[last];
+    motions[i * 2] = motions[last * 2];
+    motions[i * 2 + 1] = motions[last * 2 + 1];
     masses[i] = masses[last];
     owners[i] = owners[last];
     winds[i] = winds[last];
+    tides[i] = tides[last];
   }
 
   return disk;
