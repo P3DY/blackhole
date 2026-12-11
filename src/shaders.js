@@ -1,4 +1,4 @@
-import { BEAMING, EDDINGTON, EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MAX_WARPS, MERGER, WARP } from './config.js';
+import { BEAMING, EDDINGTON, EINSTEIN, MAX_HOLES, MAX_LENSES, MAX_RIPPLES, MAX_WARPS, MERGER, REACH, TIDE, WARP } from './config.js';
 
 const glsl = (value) => value.toFixed(4);
 
@@ -9,6 +9,25 @@ export const starFragmentShader = /* glsl */ `
   void main() {
     float strength = 1.0 - smoothstep(0.0, 0.5, length(gl_PointCoord - 0.5));
     strength = pow(strength, 3.0);
+
+    gl_FragColor = vec4(vColor * strength, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+// Accretion disks: soft round points like the stars', or for a star torn apart by the tide, a line of that width
+// with a soft end each side of the middle, tapering toward them.
+export const diskFragmentShader = /* glsl */ `
+  varying vec3 vColor;
+  varying vec2 vAxis;
+  varying float vRadius;
+  varying float vSpan;
+
+  void main() {
+    vec2 p = (gl_PointCoord - 0.5) * vSpan;
+    float along = clamp(dot(p, vAxis) / max(dot(vAxis, vAxis), 1e-6), -1.0, 1.0);
+    float strength = 1.0 - smoothstep(0.0, vRadius, length(p - vAxis * along));
+    strength = pow(strength, 3.0) * (1.0 - 0.7 * along * along);
 
     gl_FragColor = vec4(vColor * strength, 1.0);
     #include <colorspace_fragment>
@@ -90,13 +109,20 @@ export const fieldVertexShader = /* glsl */ `
 export const diskVertexShader = /* glsl */ `
   uniform float uSize;
   uniform vec4 uHoles[${MAX_HOLES}]; // by slot · xyz: a black hole · w: its shadow radius
+  uniform float uTime; // the disk's clock (game seconds)
+  uniform vec2 uScreen; // the drawing buffer's size in pixels
+  uniform float uMost; // the longest a stream is drawn, in pixels
 
   attribute vec3 aColor;
   attribute float aScale;
   attribute float aSlot; // the slot of the black hole this particle orbits
   attribute float aWind; // seconds it has left in the Eddington wind, minus those left settling back from it, or 0
+  attribute float aTorn; // when its black hole's tide tore it apart, on the disk's clock, or -1 while it's whole
 
   varying vec3 vColor;
+  varying vec2 vAxis; // half the stream it's drawn as, in pixels from the sprite's middle (y down), or 0 for a dot
+  varying float vRadius; // how wide it's drawn, in pixels
+  varying float vSpan; // the sprite's size, in pixels
 
   void main() {
     vec4 aHole = uHoles[int(aSlot + 0.5)];
@@ -121,8 +147,36 @@ export const diskVertexShader = /* glsl */ `
     gl_Position = projectionMatrix * view;
 
     float size = uSize * aScale / -view.z;
-    gl_PointSize = max(size, 1.0);
+    float blob = max(size, 1.0); // a whole star's sprite
     vec3 color = mix(aColor, hot, heat) * (0.8 + 1.4 * heat) * beaming;
+
+    // Torn apart by the tide, a star flares, hot and blue, then fades back to disk matter while it's drawn out into a
+    // stream along its orbit, ${glsl(TIDE.arc)} radians long at most. The stream is a line across a bigger sprite
+    // (see diskFragmentShader), dimmer the longer it gets, so a star's light is spread along it rather than added to.
+    vec2 axis = vec2(0.0);
+    float torn = aTorn < 0.0 ? -1.0 : max(uTime - aTorn, 0.0);
+    if (torn >= 0.0) {
+      float flash = ${glsl(TIDE.flare)} * exp(-torn / ${glsl(TIDE.fade)});
+      float peak = max(max(color.r, color.g), color.b);
+      color = mix(color, vec3(0.7, 0.82, 1.0) * peak, flash / (1.0 + flash)) * (1.0 + flash);
+
+      // In the wind it's a gust, not a stream; settling back, the stream grows back with it.
+      float calm = aWind > 0.0 ? 0.0 : 1.0 - sqrt(clamp(-aWind / ${glsl(EDDINGTON.settle)}, 0.0, 1.0));
+      float arc = ${glsl(TIDE.arc)} * (1.0 - exp(-torn / ${glsl(TIDE.grow)})) * calm;
+      vec3 along = orbit * (0.5 * arc * min(r, ${glsl(REACH)} * aHole.w)); // no longer than an orbit within reach
+      vec4 ahead = projectionMatrix * viewMatrix * vec4(position + along, 1.0);
+      vec4 behind = projectionMatrix * viewMatrix * vec4(position - along, 1.0);
+      if (ahead.w > 0.0 && behind.w > 0.0) {
+        axis = 0.25 * (ahead.xy / ahead.w - behind.xy / behind.w) * uScreen * vec2(1.0, -1.0);
+        float stretch = length(axis);
+        if (stretch > 0.5 * uMost) axis *= 0.5 * uMost / stretch;
+        color *= blob / (blob + length(axis));
+      }
+    }
+    vAxis = axis;
+    vRadius = 0.5 * blob;
+    vSpan = blob + 2.0 * length(axis);
+    gl_PointSize = vSpan;
 
     // Blown out past the Eddington limit, it's a pale gust instead, fading as it slows and spreads. Settling back
     // into the disk, it turns back from that faded gust into disk matter.
