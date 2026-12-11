@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createDisk } from '../src/disk.js';
-import { EDDINGTON, MAX_HOLES } from '../src/config.js';
+import { EDDINGTON, MAX_HOLES, tidalRadius } from '../src/config.js';
 
 const hole = (index, x, allowance = Infinity) => ({ index, position: new THREE.Vector3(x, 0, 0), velocity: new THREE.Vector3(), size: 0.1, allowance });
 const colors = new Float32Array(3);
@@ -108,5 +108,55 @@ describe('disk', () => {
     remap[0] = 0;
     disk.load(saved, remap);
     expect(disk.save().winds[0]).toBe(saved.winds[0]);
+  });
+
+  it('tears stars apart inside the tidal radius, below the Hills mass', () => {
+    const disk = createDisk(new THREE.PointsMaterial());
+    const a = { ...hole(0, 0), mass: 8 }; // tides reach about 5.4 shadow radii out
+    const tide = tidalRadius(a.mass) * a.size;
+    disk.add(spot.set(tide * 1.5, 0, 0), 0, 0, a, colors, 0, 1, 1);
+    disk.add(spot.set(tide * 0.9, 0, 0), 0, 0, a, colors, 0, 1, 1);
+    disk.update(0.016, [a]);
+    expect(Array.from(disk.save().tides)).toEqual([-1, Math.fround(0.016)]); // torn at once, on the disk's clock
+    // The other falls in past it, and is torn apart on the way.
+    let r = Infinity;
+    while (r > tide * 0.95) {
+      disk.update(0.016, [a]);
+      r = distance(disk, 0, a.position);
+    }
+    const { tides } = disk.save();
+    expect(tides[0]).toBeGreaterThan(tides[1]);
+  });
+
+  it('swallows stars whole above the Hills mass', () => {
+    const disk = createDisk(new THREE.PointsMaterial());
+    const a = { ...hole(0, 0), mass: 120 }; // a little past the Milky Way's tier: its tide is inside its shadow
+    for (let i = 0; i < 5; i++) disk.add(spot.set(0.1 + 0.08 * i, 0, 0), 0, 0, a, colors, 0, 1, 1);
+    let eaten = 0;
+    while (disk.count > 0) {
+      expect(Array.from(disk.save().tides).every((tide) => tide < 0)).toBe(true);
+      eaten += disk.update(0.016, [a]).count[0];
+    }
+    expect(eaten).toBe(5);
+  });
+
+  it('keeps how long ago each star was torn apart through a checkpoint', () => {
+    const disk = createDisk(new THREE.PointsMaterial());
+    const a = { ...hole(0, 0), mass: 1 };
+    disk.add(spot.set(0.3, 0, 0), 0, 0, a, colors, 0, 1, 1);
+    for (let step = 0; step < 10; step++) disk.update(0.05, [a]);
+    const saved = disk.save();
+    expect(saved.clock - saved.tides[0]).toBeCloseTo(0.45, 5);
+    // Later on, on a clock that has moved on.
+    disk.update(3, [{ ...a, size: 1e-4 }]);
+    disk.clear();
+    const remap = new Int16Array(MAX_HOLES).fill(-1);
+    remap[0] = 0;
+    disk.load(saved, remap);
+    const back = disk.save();
+    expect(back.clock).toBe(saved.clock);
+    expect(back.tides).toEqual(saved.tides);
+    disk.update(0.05, [a]);
+    expect(disk.save().clock - disk.save().tides[0]).toBeCloseTo(0.5, 5);
   });
 });

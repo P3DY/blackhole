@@ -112,6 +112,16 @@ export const FULL_FEED = 0.04; // growing 4% per second counts as feeding flat o
 // as fast as the disk would there, and eases into the flow over `settle` seconds, so it swirls back in rather than
 // dropping straight down.
 export const EDDINGTON = { store: 0.5, speed: 14, spread: 0.4, lift: 0.15, drag: 1.2, life: 2.5, fall: 0.15, swirl: 3, settle: 3 };
+// Tidal disruption. A star is torn apart where the black hole's tide beats its own gravity, (hills / M)^⅔ shadow
+// radii out for a sun-like star: further out than the shadow below the Hills mass `hills` (10⁸ M☉, between the
+// Whirlpool's tier and the Milky Way's), inside it above, where stars cross it whole. Spin raises the Hills mass, up to
+// `spun` times as heavy for a hole spinning flat out (spin 1). A star torn apart flares, `flare` times as bright and
+// bluer, fading over `fade` seconds, and from then on is drawn as a stream along its orbit, `arc` radians long at
+// most, growing over `grow` seconds, and at most `most` pixels.
+export const TIDE = { hills: 100, spun: 7, flare: 3, fade: 0.5, arc: 0.45, grow: 1.2, most: 48 };
+export const hillsMass = (spin = 0) => TIDE.hills * (1 + (TIDE.spun - 1) * spin);
+// Where a black hole of `mass` tears sun-like stars apart, in its shadow radii (under 1: they cross its shadow whole).
+export const tidalRadius = (mass, spin = 0) => (hillsMass(spin) / mass) ** (2 / 3);
 
 // Stars near a roaming black hole are drawn pulled in and swirled around it. The vertex shader does it, and
 // warpToward() repeats it on the CPU so a captured star starts out exactly where it was drawn.
