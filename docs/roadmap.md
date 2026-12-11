@@ -13,7 +13,7 @@ The opening is hand-made and varied. Past it, tiers 7 to 27.8 change what you se
 ## Principles
 
 - **Realism as mechanics.** Most of the new depth comes from real black hole physics that also makes a choice for the player: the Eddington limit, spin, merger kicks, tidal disruption. Pick physics that plays well, and use realism that doesn't (beaming, the shape of the shadow) as free texture.
-- **Plausible, not accurate.** Real timescales, real emptiness and real growth rates aren't fun, and black holes can't thrust. Those stay fiction. What the game *tells* you as fact (the [codex](#phase-3-names-facts-and-the-codex)) has to be true, so where the fiction and the facts meet, the fiction gives way (see [Hawking radiation](#reframing-the-drain)).
+- **Plausible, not accurate.** Real timescales, real emptiness and real growth rates aren't fun, and black holes can't thrust. Those stay fiction. What the game *tells* you as fact (the [codex](#phase-3-names-facts-and-the-codex)) has to be true, so where the fiction and the facts meet, the fiction gives way (see [the drain](gameplay.md#feeding), which the game no longer calls Hawking radiation, and [the ending](#evaporation), where it's real).
 - **Everything scales.** Like speed, reach and the camera, every new system is measured in shadow radii and mass ratios, so it works the same at every tier.
 
 ## Phases
@@ -44,18 +44,9 @@ Most of this is already planned in [improvements.md](improvements.md):
 
 Ranked by how much play each adds.
 
-**Spin.** A black hole's spin runs from 0 to just under 1. Feeding from a disk that turns one way spins you up; mergers can scramble it. Spin raises how much of the infalling matter's energy comes out as light (from about 6% at no spin to over 30% near the maximum) and powers the jets. In the game, spin could make captured matter worth more and the jets stronger, so it's a second thing to grow besides mass. It shows in the world: a fast-spinning hole's shadow is flattened on one side, and its photon ring is brighter on the side turning toward you. That's a change to the lens pass. It must not change the warp, unless the field shader and `warpToward()` in `holes.js` change together (see the [two copies of the warp](../CLAUDE.md#invariants-that-span-files)). Spin also raises the Hills mass, past which stars fall in whole without a flare ([tidal disruption](gameplay.md#feeding), `hillsMass(spin)`). Spin is also what makes the real [merger kick](gameplay.md#rules-for-black-holes) hardest near equal masses: two holes that don't spin aren't kicked at all when their masses are equal, and misaligned spins give the largest kicks of all, thousands of km/s. Once spin exists, the kick could follow it rather than the mass ratio alone.
+**Kicks that follow spin.** [Spin](gameplay.md#spin) is built; what's left of it is the real [merger kick](gameplay.md#rules-for-black-holes). Spin is what makes it hardest near equal masses: two holes that don't spin aren't kicked at all when their masses are equal, and misaligned spins give the largest kicks of all, thousands of km/s. The kick could follow the two holes' spins (`mergedSpin()` already has them) rather than the mass ratio alone.
 
 **Dynamical friction.** A heavy body moving through a crowd of stars is slowed by the wake it pulls behind it. Here, drag would grow with how dense the stars around you are: slow in a galaxy's bulge, fast through the space between. It makes the gaps between galaxies the fast lanes. The spatial grid already knows the density. Check the rivals' paces (`RIVAL_PACE`) and the hunt inequality in [tuning.md](tuning.md#rivals), since drag slows a fleeing player as much as a hunter.
-
-#### Reframing the drain
-
-`HAWKING` takes 0.3% of your mass every second, and calls it Hawking radiation. Real supermassive black holes are colder than the cosmic microwave background, so they gain more from it than they radiate, and wouldn't evaporate for longer than the universe has existed many times over. A codex that teaches real facts can't sit beside that. Two options:
-
-- **Boosting spends spin.** Jets really can draw on a black hole's rotation (the Blandford–Znajek process), and up to 29% of a maximally spinning hole's mass is the energy of its spin. Boosting could burn spin first and mass only once spin runs out. That changes the hunt inequality, which assumes boosting costs `BOOST_COST` of your mass; rework it in `test/config.test.js` and tuning.md.
-- **The idle drain** has no clean real counterpart. Keep it as a game rule but never call it Hawking radiation on screen, or replace it with a different pressure, such as rivals and cores that keep growing while you don't. Decide this with the balance, since the drain is what makes starving dangerous.
-
-True Hawking radiation then belongs to [the ending](#evaporation), where it's real.
 
 ### A mechanic for each scale
 
