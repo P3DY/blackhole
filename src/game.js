@@ -728,10 +728,15 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
 
   // The merged hole recoils from the gravitational waves it sent out: hardest for equal masses, hardly at all for a
   // small meal (kickSpeed()). The direction is random. Cores stay where their galaxy holds them.
+  let aimKick = null; // playtest builds only (debug.kickToward()): a black hole your next kick heads for
   function kick(eater, mass) {
     if (eater.kind === 'core') return;
     const speed = kickSpeed(mass, eater.mass) * shadowOf(eater.mass + mass);
-    const angle = Math.random() * 2 * Math.PI;
+    let angle = Math.random() * 2 * Math.PI;
+    if (eater === player && aimKick) {
+      angle = Math.atan2(aimKick.position.z - player.position.z, aimKick.position.x - player.position.x);
+      aimKick = null;
+    }
     eater.velocity.x += speed * Math.cos(angle);
     eater.velocity.z += speed * Math.sin(angle);
   }
@@ -939,6 +944,29 @@ export function createGame({ renderer, camera, controls, opening: prebuilt }) {
     // A rival `share` of your mass (under 1) beside you, inside your reach, so you swallow it the usual way and are
     // kicked. False if there's no slot for it.
     feed: (share = 0.9) => !!spawnRival('Test', share * player.mass, player.position.x + player.size, player.position.z, opening[0], 'rival:test'),
+    // The case a kick mustn't be saved in: the nearest core between 1.3 and 2 times your mass, which a kick could carry
+    // you across (one far heavier has a danger radius far bigger than any kick). Puts you `away` of its danger radii
+    // from it, out of a checkpoint's way before the kick (CHECKPOINT.safe is 8), feeds you a rival that leaves you at
+    // 85% of its mass, and aims the kick at it. The checkpoint should wait until you've steered clear, and the kick
+    // alone shouldn't quite carry you in. The core's name, or null if there's none or no slot for the rival.
+    kickToward: (away = 9) => {
+      let core = null;
+      for (const hole of holes) {
+        if (hole.kind !== 'core' || hole.state !== 'alive') continue;
+        if (hole.mass < 1.3 * player.mass || hole.mass > 2 * player.mass) continue;
+        if (!core || planarDistance(hole.position, player.position) < planarDistance(core.position, player.position)) core = hole;
+      }
+      if (!core) return null;
+      const share = 0.85 * (core.mass / player.mass) - 1;
+      const radius = dangerRadius(core, { size: shadowOf(0.85 * core.mass) });
+      const from = new THREE.Vector3().subVectors(player.position, core.position).setY(0);
+      if (from.lengthSq() === 0) from.set(1, 0, 0);
+      player.position.copy(core.position).addScaledVector(from.normalize(), away * radius);
+      player.velocity.set(0, 0, 0);
+      if (!spawnRival('Test', share * player.mass, player.position.x + player.size, player.position.z, opening[0], 'rival:test')) return null;
+      aimKick = core;
+      return core.name;
+    },
     // Your speed, in your shadow radii per second, to see a kick by.
     speed: () => Math.hypot(player.velocity.x, player.velocity.z) / player.shadow,
   };
