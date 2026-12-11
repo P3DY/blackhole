@@ -27,6 +27,9 @@ export function createDisk(material) {
   // The disk's clock (game seconds) when each particle was torn apart by its black hole's tide, or -1 while it's whole.
   const tides = new Float32Array(capacity);
   let time = 0;
+  // How each particle moved relative to its black hole in its last step (x, z, per second), so the shader can draw a
+  // torn star's stream along the way it's really going: matter falling back from the wind isn't orbiting yet.
+  const motions = new Float32Array(capacity * 2);
 
   const geometry = new THREE.BufferGeometry();
   // Positions move every frame. Colors, scales and slots only change as particles come, go or change hands, so
@@ -36,6 +39,7 @@ export function createDisk(material) {
   const moving = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
   const gusts = new THREE.BufferAttribute(winds, 1).setUsage(THREE.DynamicDrawUsage);
   const torn = new THREE.BufferAttribute(tides, 1).setUsage(THREE.DynamicDrawUsage);
+  const heading = new THREE.BufferAttribute(motions, 2).setUsage(THREE.DynamicDrawUsage);
   const settled = [new THREE.BufferAttribute(colors, 3), new THREE.BufferAttribute(scales, 1), new THREE.BufferAttribute(owners, 1)];
   geometry.setAttribute('position', moving);
   geometry.setAttribute('aColor', settled[0].setUsage(THREE.DynamicDrawUsage));
@@ -43,6 +47,7 @@ export function createDisk(material) {
   geometry.setAttribute('aSlot', settled[2].setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aWind', gusts);
   geometry.setAttribute('aTorn', torn);
+  geometry.setAttribute('aMotion', heading);
   let changed = false; // whether colors, scales or slots have changed since they were last uploaded
   let tore = false; // whether any star has been torn apart since then
   let blew = false; // whether any particle was in the wind when they were last uploaded
@@ -80,6 +85,8 @@ export function createDisk(material) {
       masses[i] = mass;
       owners[i] = hole.index;
       tides[i] = -1; // the next update() tears it apart if it's already within the tidal radius
+      motions[i * 2] = 0;
+      motions[i * 2 + 1] = 0;
       changed = true;
     },
 
@@ -105,6 +112,7 @@ export function createDisk(material) {
       }
       let i = 0;
       let blows = false;
+      let streams = false; // whether any torn star is in a disk, so its motion is worth uploading
 
       while (i < disk.count) {
         const hole = slots[owners[i]];
@@ -128,6 +136,7 @@ export function createDisk(material) {
           tides[i] = time;
           tore = true;
         }
+        if (tides[i] >= 0) streams = true;
 
         if (r < shadow) {
           if (hole.allowance > 0) {
@@ -168,15 +177,23 @@ export function createDisk(material) {
         velocities[k] *= drift;
         velocities[k + 1] *= drift;
         velocities[k + 2] *= drift;
+        // Relative to the black hole: from (rx, rz), where it was from where the black hole was, to where it is now.
+        if (delta > 0) {
+          motions[i * 2] = (positions[k] - center.x - rx) / delta;
+          motions[i * 2 + 1] = (positions[k + 2] - center.z - rz) / delta;
+        }
         i++;
       }
 
       geometry.setDrawRange(0, disk.count);
       if (disk.count > 0) {
         // The wind's clocks once more after the last of it has settled, so none is left drawn as a gust.
-        const gusting = blows || blew || changed ? [gusts] : [];
-        const tearing = tore || changed ? [torn] : [];
-        for (const attribute of changed ? [moving, ...settled, ...gusting, ...tearing] : [moving, ...gusting, ...tearing]) {
+        const uploads = [moving];
+        if (changed) uploads.push(...settled);
+        if (blows || blew || changed) uploads.push(gusts);
+        if (tore || changed) uploads.push(torn);
+        if (streams || changed) uploads.push(heading);
+        for (const attribute of uploads) {
           attribute.clearUpdateRanges();
           attribute.addUpdateRange(0, disk.count * attribute.itemSize);
           attribute.needsUpdate = true;
@@ -322,6 +339,8 @@ export function createDisk(material) {
     velocities.copyWithin(i * 3, last * 3, last * 3 + 3);
     colors.copyWithin(i * 3, last * 3, last * 3 + 3);
     scales[i] = scales[last];
+    motions[i * 2] = motions[last * 2];
+    motions[i * 2 + 1] = motions[last * 2 + 1];
     masses[i] = masses[last];
     owners[i] = owners[last];
     winds[i] = winds[last];

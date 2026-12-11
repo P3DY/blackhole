@@ -159,4 +159,22 @@ describe('disk', () => {
     disk.update(0.05, [a]);
     expect(disk.save().clock - disk.save().tides[0]).toBeCloseTo(0.5, 5);
   });
+
+  it('tells the shader how each particle moves relative to its black hole, not with it', () => {
+    const disk = createDisk(new THREE.PointsMaterial());
+    const a = { ...hole(0, 0), velocity: new THREE.Vector3(10, 0, 0) }; // far faster than the disk turns
+    disk.add(spot.set(0.3, 0, 0), 10, 0, a, colors, 0, 1, 1);
+    for (let step = 0; step < 60; step++) {
+      a.position.x += a.velocity.x * 0.016;
+      disk.update(0.016, [a]);
+    }
+    const motion = disk.points.geometry.getAttribute('aMotion').array;
+    const [x, z] = [disk.save().positions[0] - a.position.x, disk.save().positions[2] - a.position.z];
+    const r = Math.hypot(x, z);
+    const speed = Math.hypot(motion[0], motion[1]);
+    // About the disk's own flow there: mostly around the black hole, a little inward.
+    expect(speed).toBeLessThan(3);
+    expect(Math.abs(motion[0] * x + motion[1] * z) / (speed * r)).toBeLessThan(0.5);
+    expect(motion[0] * x + motion[1] * z).toBeLessThan(0);
+  });
 });

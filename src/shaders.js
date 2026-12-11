@@ -118,6 +118,7 @@ export const diskVertexShader = /* glsl */ `
   attribute float aSlot; // the slot of the black hole this particle orbits
   attribute float aWind; // seconds it has left in the Eddington wind, minus those left settling back from it, or 0
   attribute float aTorn; // when its black hole's tide tore it apart, on the disk's clock, or -1 while it's whole
+  attribute vec2 aMotion; // how it moved relative to its black hole in its last step (x, z)
 
   varying vec3 vColor;
   varying vec2 vAxis; // half the stream it's drawn as, in pixels from the sprite's middle (y down), or 0 for a dot
@@ -151,8 +152,10 @@ export const diskVertexShader = /* glsl */ `
     vec3 color = mix(aColor, hot, heat) * (0.8 + 1.4 * heat) * beaming;
 
     // Torn apart by the tide, a star flares, hot and blue, then fades back to disk matter while it's drawn out into a
-    // stream along its orbit, ${glsl(TIDE.arc)} radians long at most. The stream is a line across a bigger sprite
-    // (see diskFragmentShader), dimmer the longer it gets, so a star's light is spread along it rather than added to.
+    // stream along the way it's moving, ${glsl(TIDE.arc)} radians of an orbit long at most. Only within reach: further
+    // out (falling back from the wind, say) it isn't orbiting yet, and it's drawn as a dot. The stream is a line across
+    // a bigger sprite (see diskFragmentShader), dimmer the longer it gets, so a star's light is spread along it rather
+    // than added to.
     vec2 axis = vec2(0.0);
     float torn = aTorn < 0.0 ? -1.0 : max(uTime - aTorn, 0.0);
     if (torn >= 0.0) {
@@ -162,8 +165,12 @@ export const diskVertexShader = /* glsl */ `
 
       // In the wind it's a gust, not a stream; settling back, the stream grows back with it.
       float calm = aWind > 0.0 ? 0.0 : 1.0 - sqrt(clamp(-aWind / ${glsl(EDDINGTON.settle)}, 0.0, 1.0));
-      float arc = ${glsl(TIDE.arc)} * (1.0 - exp(-torn / ${glsl(TIDE.grow)})) * calm;
-      vec3 along = orbit * (0.5 * arc * min(r, ${glsl(REACH)} * aHole.w)); // no longer than an orbit within reach
+      float reach = ${glsl(REACH)} * aHole.w;
+      float inside = 1.0 - smoothstep(reach, ${glsl(TIDE.fadeOut)} * reach, r);
+      float arc = ${glsl(TIDE.arc)} * (1.0 - exp(-torn / ${glsl(TIDE.grow)})) * calm * inside;
+      float speed = length(aMotion);
+      vec3 way = speed > 1e-6 * aHole.w ? vec3(aMotion.x, 0.0, aMotion.y) / speed : orbit;
+      vec3 along = way * (0.5 * arc * min(r, reach));
       vec4 ahead = projectionMatrix * viewMatrix * vec4(position + along, 1.0);
       vec4 behind = projectionMatrix * viewMatrix * vec4(position - along, 1.0);
       if (ahead.w > 0.0 && behind.w > 0.0) {
