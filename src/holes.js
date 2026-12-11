@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PULL, REACH, RINGS, THRUST, WARP, shadowOf } from './config.js';
+import { DRAG, PULL, REACH, RINGS, THRUST, WARP, shadowOf } from './config.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 
@@ -52,6 +52,18 @@ export function dangerRadius(hole, mover, pace = 1) {
 
 export function planarDistance(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+// How close `mover` comes to `point` if it coasts from here, slowed by drag alone until it stops: in a straight line
+// to velocity / DRAG further on. So a kick (or a boost) heading for something counts as already being near it.
+export function coastingDistance(mover, point) {
+  const ex = mover.velocity.x / DRAG;
+  const ez = mover.velocity.z / DRAG;
+  const px = point.x - mover.position.x;
+  const pz = point.z - mover.position.z;
+  const length2 = ex * ex + ez * ez;
+  const t = length2 > 0 ? clamp((px * ex + pz * ez) / length2, 0, 1) : 0;
+  return Math.hypot(px - t * ex, pz - t * ez);
 }
 
 // Spirals `position` in toward `center`, rotating `turn` radians and shrinking by `shrink` (0..1).
